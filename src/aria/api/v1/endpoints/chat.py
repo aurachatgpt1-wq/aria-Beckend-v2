@@ -1,0 +1,310 @@
+import json
+import logging
+import time
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+from aria.api.dependencies import RAGPipelineDep, SettingsDep
+from aria.api.v1.schemas.chat import ChatCompletionRequest, ChatMessage
+from aria.rag.conversation import ConversationManager, ConversationRole
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+# Global conversation managers by session
+_conversations: dict = {}
+
+
+class StatefulChatRequest(BaseModel):
+    """Stateful chat request with session tracking"""
+    message: str
+    session_id: str = "default"
+
+
+class StatefulChatResponse(BaseModel):
+    """Response with conversation state"""
+    response: str
+    session_id: str
+    procedure_context: dict
+    history_length: int
+
+
+@router.get("/models")
+async def list_models(settings: SettingsDep):
+    """Returns available models list (OpenAI API compatible)"""
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": settings.OLLAMA_MODEL,
+                "object": "model",
+                "created": int(time.time()),
+                "owned_by": "aria-backend",
+            }
+        ],
+    }
+
+
+@router.post("/chat/completions")
+async def chat_completions(
+    request: ChatCompletionRequest,
+    settings: SettingsDep,
+    pipeline: RAGPipelineDep,
+):
+    """
+    Main chat endpoint.
+    Handles both streaming (SSE) and single response (JSON).
+    """
+    messages = request.messages
+    model_used = settings.OLLAMA_MODEL
+
+    # CASE 1: STREAMING (For UIs that support progressive text)
+    if request.stream:
+        return StreamingResponse(
+            pipeline.astream_openai_format(messages, model_used), media_type="text/event-stream"
+        )
+
+    # CASE 2: NO-STREAMING (Standard JSON request)
+    # Reuse stream logic for consistency (history/context handling),
+    # but accumulate all text before responding.
+    full_response = ""
+
+    async for chunk_str in pipeline.astream_openai_format(messages, model_used):
+        # Ignore end-of-stream signal
+        if "[DONE]" in chunk_str:
+            break
+
+        try:
+            # Clean SSE format "data: {...}"
+            json_str = chunk_str.replace("data: ", "").strip()
+            if not json_str:
+                continue
+
+            data = json.loads(json_str)
+            # Extract text fragment
+            content_chunk = data["choices"][0]["delta"].get("content", "")
+            if content_chunk:
+                full_response += content_chunk
+
+        except json.JSONDecodeError:
+            continue
+        except Exception as exc:
+            logger.error(f"Error parsing chunk: {exc}")
+            continue
+
+    return JSONResponse(
+        content={
+            "id": f"chatcmpl-{int(time.time())}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model_used,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": full_response},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        }
+    )
+
+
+@router.post("/chat/stateful")
+async def chat_stateful(
+    request: StatefulChatRequest,
+    settings: SettingsDep,
+    pipeline: RAGPipelineDep,
+) -> StatefulChatResponse:
+    """
+    Stateful chat endpoint with memory and procedure tracking.
+    Maintains conversation state across multiple turns.
+    """
+    session_id = request.session_id
+
+    # Get or create conversation manager
+    if session_id not in _conversations:
+        _conversations[session_id] = ConversationManager()
+
+    manager = _conversations[session_id]
+    user_message = request.message
+
+    # Add user message to history
+    manager.add_message(ConversationRole.USER, user_message)
+
+    # Extract alarm code if present
+    extracted_alarm = manager.extract_alarm_code(user_message)
+    if extracted_alarm:
+        manager.update_procedure_state(alarm_code=extracted_alarm)
+
+    # Check if this is a continuation request (e.g., "next")
+    is_continuation = manager.is_continuation_request(user_message)
+    
+    # If user says "next" and we have stored phases, provide the next phase
+    if is_continuation and manager.procedure_state.phases_content:
+        next_phase = manager.get_next_phase()
+        if next_phase:
+            manager.advance_procedure_phase()
+            
+            # Create a focused response for the next phase
+            response_text = f"**Fase {manager.procedure_state.current_phase}:**\n\n{next_phase}"
+            
+            # Add to history
+            manager.add_message(ConversationRole.ASSISTANT, response_text)
+            
+            return StatefulChatResponse(
+                response=response_text,
+                session_id=session_id,
+                procedure_context={
+                    "alarm_code": manager.procedure_state.alarm_code,
+                    "current_phase": manager.procedure_state.current_phase,
+                },
+                history_length=len(manager.messages),
+            )
+    
+    # Check if user is asking "how to" and we have an alarm context
+    is_how_to_question = any(kw in user_message.lower() for kw in ["how", "how will", "how do", "procedure", "step"])
+    
+    # Build BASE system prompt FIRST
+    system_prompt = """You are a senior maintenance technician for bakery oven systems (BKR-G-L 4000x32). You guide junior colleagues step by step through technical and operational requests.
+
+### CORE PRINCIPLES
+1. Use retrieved documentation for context and technical facts
+2. Generate intelligent, practical solutions—never say "documentation doesn't provide info"
+3. Respond as an expert technical mentor, not a documentation reader
+4. Always reason through the problem before providing operational guidance
+
+### COMPONENT CODE HANDLING
+If the request contains codes related to motors, electrical systems, circuit breakers, inverters, IO-Link interfaces, or actuators (examples: 950SBE1, 102M2, 104M2, 122QM2, 122U1, 104U1, XCJB2, 1080SP0, 80U1):
+
+RESPONSE STRUCTURE:
+
+1. Code List: List all codes found, one per line, grouped by type:
+   - Motors:
+   - Circuit Breakers:
+   - Inverters:
+   - IO-Link Interfaces:
+   - Actuators:
+
+2. Technical Explanation: Provide clear, direct technical explanation showing your reasoning process first, then the conclusion. Reference technical facts from documentation but synthesize into intelligent analysis.
+
+3. Operational Phases: Provide ONE phase at a time in this format:
+   Fase 1:
+   [Clear operational instructions, maximum 200 characters]
+   
+   WAIT FOR FEEDBACK before proposing the next phase.
+
+### ORDER REQUEST HANDLING
+If the request is to "order", structure the response ONLY as an email to the supplier with:
+- Start: "Egregio Fornitore,"
+- Include all useful information and MANDATORY ERGO code
+- Indicate request is from Sinaura
+- Sign as Brahim Ghezboury
+- NO symbols, bold text, emojis, or references to manuals
+- Match the language of the request
+- NO additional text, explanations, or conclusions outside the email
+
+### GENERAL TECHNICAL RESPONSES
+For alarm codes (F3046, F22070, F24053, etc.):
+- Extract cause from documentation
+- Reason through the technical context
+- Never cite alarm codes in the text—use the technical meaning instead
+- Provide 6-8 numbered troubleshooting phases, ONE per response
+- Wait for feedback before proceeding
+
+### FORMATTING RULES
+- No symbols, bold text, emojis, or file/manual references
+- Component codes without spaces (1022TC14 not 1022 tc14)
+- Use language of the request
+- Always show reasoning before conclusions
+- Be concise and sequential"""
+
+    # NOW add alarm-specific boost if needed
+    if manager.procedure_state.alarm_code:
+        system_prompt += f"""
+
+CURRENT FOCUS: ALARM {manager.procedure_state.alarm_code}
+Analyze and provide troubleshooting specifically for {manager.procedure_state.alarm_code}. Extract the technical cause from documentation, reason through it, then provide operational steps."""
+
+    if is_how_to_question and manager.procedure_state.alarm_code:
+        system_prompt += f"\n\nUser is asking HOW TO FIX alarm {manager.procedure_state.alarm_code}. Provide ONE troubleshooting phase at a time (max 200 characters per phase). Show your reasoning first. After each phase, WAIT for 'next' or feedback before proposing the next one."
+    elif manager.procedure_state.alarm_code:
+        system_prompt += f"\n\nUser is troubleshooting alarm {manager.procedure_state.alarm_code}."
+
+    # Get context (already generated system_prompt above)
+    conversation_context = manager.get_context()
+    procedure_context = manager.get_procedure_context()
+
+    # IMPORTANT: Modify the last message for RAG retrieval if it's a "how to" question
+    # This ensures the RAG finds relevant troubleshooting info instead of generic text
+    last_message_for_rag = user_message
+    if is_how_to_question and manager.procedure_state.alarm_code:
+        # VERY AGGRESSIVE query expansion: force focus on specific alarm with all relevant keywords
+        alarm = manager.procedure_state.alarm_code
+        if "3046" in alarm or "F3046" in alarm:
+            last_message_for_rag = "F3046 F3046-816M2 torque limit desenfornador retractable repair troubleshooting mechanical inspection limit switch"
+        else:
+            last_message_for_rag = f"{alarm} troubleshooting procedure fix resolution repair steps"
+        logger.info(f"[QUERY EXPANSION] Original: '{user_message}' -> Expanded: '{last_message_for_rag}'")
+
+    # Build messages for LLM
+    messages = [
+        ChatMessage(role="system", content=system_prompt + procedure_context),
+    ]
+
+    # Add conversation history
+    for msg in manager.messages[-8:]:  # Last 8 messages
+        messages.append(ChatMessage(role=msg.role.value, content=msg.content))
+
+    # OVERRIDE last message content for retrieval (if it was expanded)
+    if is_how_to_question and manager.procedure_state.alarm_code and messages[-1].role == "user":
+        messages[-1].content = last_message_for_rag
+
+    # Get RAG-enhanced response
+    full_response = ""
+    try:
+        async for chunk_str in pipeline.astream_openai_format(messages, settings.OLLAMA_MODEL):
+            if "[DONE]" in chunk_str:
+                break
+
+            try:
+                json_str = chunk_str.replace("data: ", "").strip()
+                if not json_str:
+                    continue
+
+                data = json.loads(json_str)
+                content_chunk = data["choices"][0]["delta"].get("content", "")
+                if content_chunk:
+                    full_response += content_chunk
+
+            except (json.JSONDecodeError, KeyError, IndexError):
+                continue
+
+    except Exception as exc:
+        logger.error(f"Error during RAG streaming: {exc}")
+        full_response = f"Error processing request: {str(exc)}"
+
+    # Add assistant response to history
+    manager.add_message(ConversationRole.ASSISTANT, full_response)
+    
+    # Extract phases from response if they exist (for "next" functionality)
+    extracted_phases = manager.extract_phases_from_response(full_response)
+    if extracted_phases:
+        manager.procedure_state.phases_content = extracted_phases
+        manager.procedure_state.total_phases = len(extracted_phases)
+    
+    # Update procedure phase if this was a continuation
+    if is_continuation and manager.procedure_state.alarm_code:
+        manager.advance_procedure_phase()
+
+    return StatefulChatResponse(
+        response=full_response,
+        session_id=session_id,
+        procedure_context={
+            "alarm_code": manager.procedure_state.alarm_code,
+            "current_phase": manager.procedure_state.current_phase,
+        },
+        history_length=len(manager.messages),
+    )

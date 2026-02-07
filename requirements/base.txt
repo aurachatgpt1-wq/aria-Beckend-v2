@@ -1,0 +1,23 @@
+# API Framework
+fastapi>=0.109.0
+uvicorn>=0.27.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+
+# LangChain Ecosystem
+langchain-core>=0.1.0
+langchain-community>=0.0.10
+langchain-ollama>=0.0.1
+langchain-chroma>=0.1.0
+langchain-text-splitters>=0.0.1
+
+# Vector Database
+chromadb>=0.4.22
+
+# PDF Processing & Markdown Extraction
+pymupdf>=1.23.0
+pymupdf4llm>=0.0.1
+pymupdf-layout>=0.0.1
+
+# HTTP Utilities (Required for async Ollama calls)
+httpx>=0.26.0

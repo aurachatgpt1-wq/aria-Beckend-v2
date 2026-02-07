@@ -1,0 +1,9 @@
+# Evaluation dependencies
+-r base.txt
+
+# LLM-as-judge evaluation (replaces deprecated langchain.evaluation)
+openevals>=0.1.0
+langchain-openai>=0.1.0
+
+# Data analysis
+pandas>=2.0.0

@@ -1,0 +1,107 @@
+═══════════════════════════════════════════════════════════
+  ARIA - SETUP GITHUB IN 5 MINUTI ⚡
+═══════════════════════════════════════════════════════════
+
+STEP 1: INSTALLA GIT (se non lo hai)
+──────────────────────────────────────
+Se git non funziona, scarica da: https://git-scm.com/download/win
+(Prendi la versione standard, non "portable")
+Poi riavvia PowerShell.
+
+
+STEP 2: CREA IL REPOSITORY SU GITHUB
+──────────────────────────────────────
+1. Apri: https://github.com/new
+2. Compila con:
+   - Repository name: aria-backend
+   - Description: Industrial Plant Maintenance RAG System
+   - Visibility: Private (o Public se pubblico)
+   - ❌ NON checkbox "Add a README file"
+   - ❌ NON checkbox "Add .gitignore"
+   - ❌ NON checkbox "Choose a license"
+3. Clicca "Create repository"
+   (Resterai su una pagina con istruzioni - ignora)
+
+
+STEP 3: ESEGUI LO SCRIPT DI PUSH
+──────────────────────────────────────
+Apri PowerShell COME AMMINISTRATORE e:
+
+   cd C:\Users\Brahim\Desktop\VisualStudioCode\aria-backend-main
+   PowerShell -ExecutionPolicy Bypass -File PUSH_TO_GITHUB.ps1
+
+Lo script farà:
+   ✓ git add . (aggiunge tutti i file)
+   ✓ git commit (crea il commit iniziale)
+   ✓ git remote add origin (collega a GitHub)
+   ✓ git push (carica i file)
+
+
+STEP 4: AUTENTICAZIONE GITHUB
+──────────────────────────────────────
+Se ti chiede username/password:
+
+   Username: aurachatgpt1-wq
+   Password: (Usa un Personal Access Token, vedi sotto)
+
+Se NON hai un token:
+   1. Apri: https://github.com/settings/tokens
+   2. Clicca "Generate new token" → "Generate new token (classic)"
+   3. Configurazione:
+      - Note: "aria-backend push"
+      - Expiration: 30 days (o come preferisci)
+      - Seleziona: repo, workflow
+   4. Copia il token (è lungo come: ghp_xxxxxxxxxxx)
+   5. Usalo come password quando richiesto
+
+(Il token serve una sola volta)
+
+
+STEP 5: VERIFICA IL RISULTATO
+──────────────────────────────────────
+1. Apri: https://github.com/aurachatgpt1-wq/aria-backend
+2. Dovresti vedere tutti i file del progetto ✓
+3. Controlla che non ci siano:
+   - .venv/
+   - __pycache__/
+   - test_*.py
+   - .env (file sensibile)
+   (Se ci sono, sono stati esclusi dal .gitignore, perfetto!)
+
+
+═══════════════════════════════════════════════════════════
+  COMANDO RAPIDO (Se sai cosa fai)
+═══════════════════════════════════════════════════════════
+
+cd C:\Users\Brahim\Desktop\VisualStudioCode\aria-backend-main
+PowerShell -ExecutionPolicy Bypass -File PUSH_TO_GITHUB.ps1
+
+(Poi accedi con username: aurachatgpt1-wq e token GitHub)
+
+
+═══════════════════════════════════════════════════════════
+  SE QUALCOSA VA MALE
+═══════════════════════════════════════════════════════════
+
+Errore: "git: command not found"
+→ Installa Git da: https://git-scm.com/download/win
+  e riavvia PowerShell
+
+Errore: "fatal: 'origin' does not appear to be a 'git' repository"
+→ Verifica di essere in: C:\Users\Brahim\Desktop\VisualStudioCode\aria-backend-main
+  (userai comando: cd C:\Users\Brahim\Desktop\VisualStudioCode\aria-backend-main)
+
+Errore: "Authentication failed"
+→ Usa un Personal Access Token, non la password GitHub
+  Generalo da: https://github.com/settings/tokens
+
+Errore: "Repository not found"
+→ Dimenticato di creare il repo su GitHub. Fai STEP 2.
+
+═══════════════════════════════════════════════════════════
+  ✨ Fatto? Controlla qui:
+═══════════════════════════════════════════════════════════
+
+https://github.com/aurachatgpt1-wq/aria-backend
+
+(sostituisci aurachatgpt1-wq con il tuo username se diverso)

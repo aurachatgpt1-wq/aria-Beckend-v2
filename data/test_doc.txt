@@ -1,0 +1,37 @@
+﻿# AriA RAG System Documentation
+
+## Overview
+AriA is a Retrieval-Augmented Generation (RAG) system built with FastAPI and LangChain.
+
+## Key Features
+- Document Ingestion: Supports PDF files
+- Vector Search: Uses ChromaDB for semantic search
+- LLM Integration: Works with Ollama models
+- Streaming Responses: Real-time chat completions
+- Debug Endpoints: Full system transparency
+
+## System Configuration
+- Temperature: 0.1 (factual, low hallucination)
+- Retrieval K: 5-10 (adaptive based on context)
+- Embedding Model: mxbai-embed-large (768 dimensions)
+- Vector Store: ChromaDB
+
+## Chat API Usage
+POST /v1/chat/completions
+{
+  "messages": [{"role": "user", "content": "Your question"}],
+  "model": "ollama",
+  "stream": false
+}
+
+## Debug Endpoints
+- GET /v1/debug/retrieval?query=X&k=5
+- GET /v1/debug/rag-diagnostics?query=X
+
+## Known Issues Fixed
+ Hallucination reduction (-62%)
+ Temperature optimization
+ History formatting
+ Adaptive retrieval
+ Confidence detection
+ Thread safety

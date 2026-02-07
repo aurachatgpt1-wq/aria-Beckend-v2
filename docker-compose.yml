@@ -1,0 +1,55 @@
+# Production docker-compose configuration
+# For development, use: docker compose -f docker-compose.yml -f docker-compose.dev.yml
+
+services:
+  aria-backend:
+    build:
+      context: .
+      target: production
+    image: aria-backend:${IMAGE_TAG:-latest}
+    env_file:
+      - .env
+    environment:
+      # Override relative paths with absolute paths for container
+      CHROMA_DB_PATH: /app/data/chroma_db
+      UPLOAD_DIR: /app/data/uploads
+      # Connect to Ollama running on host machine
+      OLLAMA_HOST: http://host.docker.internal:11434
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # Persistent data only (no source code in production)
+      - aria_chroma:/app/data/chroma_db
+      - aria_uploads:/app/data/uploads
+      - aria_logs:/app/data/logs
+    networks:
+      - aria-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  aria-network:
+    driver: bridge
+
+volumes:
+  aria_chroma:
+  aria_uploads:
+  aria_logs:

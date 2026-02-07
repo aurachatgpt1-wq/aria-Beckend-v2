@@ -1,0 +1,33 @@
+# Development overrides for docker-compose.yml
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  aria-backend:
+    build:
+      context: .
+      target: development
+    volumes:
+      # Source code sync for hot reload
+      - ./src/aria:/app/aria:cached
+      - aria_chroma:/app/data/chroma_db
+      - aria_uploads:/app/data/uploads
+      - aria_logs:/app/data/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Remove resource limits for development
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 4G
+    develop:
+      watch:
+        # Sync source code into the container for live reload
+        - action: sync
+          path: ./src/aria
+          target: /app/aria
+        # Rebuild when Dockerfile or dependencies change
+        - action: rebuild
+          path: ./Dockerfile
+        - action: rebuild
+          path: ./requirements

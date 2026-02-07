@@ -1,0 +1,5 @@
+# Production dependencies
+-r base.txt
+
+# Production monitoring and logging (optional)
+# Add production-specific packages here if needed
