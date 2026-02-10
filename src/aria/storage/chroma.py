@@ -182,6 +182,48 @@ class ChromaVectorStore(BaseVectorStore):
 
         return search_results
 
+    def search_by_keyword(
+        self,
+        keyword: str,
+        k: int = 5,
+    ) -> list[SearchResult]:
+        """Search by exact keyword match in document content.
+        
+        Uses ChromaDB's where_document filter to find documents containing
+        the exact keyword. Essential for alarm codes like F3046.
+
+        Args:
+            keyword: The exact string to search for.
+            k: Number of results to return.
+
+        Returns:
+            List of SearchResult objects containing the keyword.
+        """
+        try:
+            results = self._chromadb_collection.get(
+                where_document={"$contains": keyword},
+                include=["documents", "metadatas"],
+            )
+            
+            search_results = []
+            if results["documents"]:
+                for i, doc in enumerate(results["documents"][:k]):
+                    search_results.append(
+                        SearchResult(
+                            content=doc,
+                            metadata=dict(results["metadatas"][i]) if results["metadatas"] else {},
+                            score=1.0,  # Exact match = highest score
+                            id=results["ids"][i] if results["ids"] else "",
+                        )
+                    )
+            
+            logger.info(f"Keyword search for '{keyword}' found {len(search_results)} results")
+            return search_results
+            
+        except Exception as e:
+            logger.warning(f"Keyword search failed for '{keyword}': {e}")
+            return []
+
     def search_mmr(
         self,
         query_embedding: list[float],

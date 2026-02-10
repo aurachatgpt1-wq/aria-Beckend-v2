@@ -21,43 +21,37 @@ logger = logging.getLogger(__name__)
 
 
 def _expand_query(query: str) -> str:
-    """Expand technical codes into semantic queries for better retrieval.
+    """Keep the original query - no expansion for alarm codes.
     
-    Recognizes alarm codes (e.g., F3046) and expands them into full queries
-    with relevant technical context.
+    Each alarm code is unique and needs exact matching.
+    Expansion was causing wrong retrievals (e.g., F3046 torque alarm 
+    getting confused with F2003 e-stop alarm).
     
     Args:
         query: The original user query.
         
     Returns:
-        Expanded query with better semantic content for retrieval.
+        The original query unchanged.
     """
-    # Pattern to detect alarm codes: F followed by digits (e.g., F3046, F2131)
-    alarm_pattern = r'\b(F\d{4,}(?:-\d+)?)\b'
-    
-    # Check if query contains an alarm code
-    alarm_matches = re.findall(alarm_pattern, query, re.IGNORECASE)
-    
-    if alarm_matches:
-        alarm_code = alarm_matches[0]
-        
-        # If query is just the alarm code or very short, expand with technical context
-        if len(query.strip()) <= len(alarm_code) + 5:
-            # Add relevant technical keywords based on common patterns
-            expanded = (
-                f"Alarm {alarm_code} Desenfornador torque safety limit motor "
-                f"cause remedy. What does this alarm mean? How to fix it?"
-            )
-            logger.info(f"Expanded query: '{query}' → '{expanded}'")
-            return expanded
-        # If query contains alarm code but is longer, add semantic context
-        elif "torque" not in query.lower() and "desenfornador" not in query.lower():
-            expanded = f"{query} torque safety Desenfornador alarm motor"
-            logger.info(f"Enhanced query: '{query}' → '{expanded}'")
-            return expanded
-    
-    # If no alarm code, return original query
+    # NO expansion - let semantic search find the exact alarm code
     return query
+
+
+def _extract_alarm_code(query: str) -> str | None:
+    """Extract alarm code from query if present.
+    
+    Args:
+        query: User query.
+        
+    Returns:
+        Alarm code (e.g., 'F3046') or None if not found.
+    """
+    # Pattern to detect alarm codes: F followed by digits
+    alarm_pattern = r'\b(F\d{3,})\b'
+    match = re.search(alarm_pattern, query, re.IGNORECASE)
+    if match:
+        return match.group(1).upper()
+    return None
 
 
 class RAGPipeline:
@@ -158,6 +152,11 @@ class RAGPipeline:
 
     async def aretrieve(self, query: str, k: int | None = None) -> list:
         """Retrieve relevant documents for a query.
+        
+        Uses hybrid search:
+        1. If query contains an alarm code (e.g., F3046), first search by keyword
+        2. Then add semantic search results
+        3. Prioritize keyword matches (they contain the exact alarm code)
 
         Args:
             query: The search query.
@@ -167,25 +166,41 @@ class RAGPipeline:
             List of SearchResult objects.
         """
         k = k or settings.RETRIEVAL_K
-
-        # Expand technical codes into semantic queries for better retrieval
-        expanded_query = _expand_query(query)
-
-        # Get query embedding
-        query_embedding = await self.embedder.aembed_text(expanded_query)
-
-        # Search with MMR for diversity
-        results = self.vector_store.search_mmr(
-            query_embedding=query_embedding,
-            k=k,
-            fetch_k=settings.RETRIEVAL_FETCH_K,
-            lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
-        )
+        results = []
+        seen_ids = set()
+        
+        # 1. Check for alarm code and do keyword search first
+        alarm_code = _extract_alarm_code(query)
+        if alarm_code:
+            logger.info(f"Detected alarm code: {alarm_code} - using keyword search first")
+            keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+            for r in keyword_results:
+                if r.id not in seen_ids:
+                    results.append(r)
+                    seen_ids.add(r.id)
+        
+        # 2. Add semantic search results (if we need more)
+        if len(results) < k:
+            remaining = k - len(results)
+            query_embedding = await self.embedder.aembed_text(query)
+            semantic_results = self.vector_store.search_mmr(
+                query_embedding=query_embedding,
+                k=remaining + 5,  # Get extra to filter duplicates
+                fetch_k=settings.RETRIEVAL_FETCH_K,
+                lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
+            )
+            
+            for r in semantic_results:
+                if r.id not in seen_ids and len(results) < k:
+                    results.append(r)
+                    seen_ids.add(r.id)
 
         return results
 
     def retrieve(self, query: str, k: int | None = None) -> list:
         """Retrieve relevant documents for a query (sync).
+        
+        Uses hybrid search: keyword first for alarm codes, then semantic.
 
         Args:
             query: The search query.
@@ -195,20 +210,36 @@ class RAGPipeline:
             List of SearchResult objects.
         """
         k = k or settings.RETRIEVAL_K
+        results = []
+        seen_ids = set()
+        
+        # 1. Check for alarm code and do keyword search first
+        alarm_code = _extract_alarm_code(query)
+        if alarm_code:
+            logger.info(f"Detected alarm code: {alarm_code} - using keyword search first")
+            keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+            for r in keyword_results:
+                if r.id not in seen_ids:
+                    results.append(r)
+                    seen_ids.add(r.id)
+        
+        # 2. Add semantic search results (if we need more)
+        if len(results) < k:
+            remaining = k - len(results)
+            query_embedding = self.embedder.embed_text(query)
+            semantic_results = self.vector_store.search_mmr(
+                query_embedding=query_embedding,
+                k=remaining + 5,
+                fetch_k=settings.RETRIEVAL_FETCH_K,
+                lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
+            )
+            
+            for r in semantic_results:
+                if r.id not in seen_ids and len(results) < k:
+                    results.append(r)
+                    seen_ids.add(r.id)
 
-        # Expand technical codes into semantic queries for better retrieval
-        expanded_query = _expand_query(query)
-
-        # Get query embedding
-        query_embedding = self.embedder.embed_text(expanded_query)
-
-        # Search with MMR for diversity
-        results = self.vector_store.search_mmr(
-            query_embedding=query_embedding,
-            k=k,
-            fetch_k=settings.RETRIEVAL_FETCH_K,
-            lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
-        )
+        return results
 
         return results
 
@@ -269,21 +300,7 @@ class RAGPipeline:
             }
             yield f"data: {json.dumps(data)}\n\n"
 
-        # 6. Add sources at the end
-        if results:
-            sources_text = "\n\nSources:\n" + "\n".join(
-                [f"- {r.metadata.get('filename', 'unknown')}" for r in results]
-            )
-            data = {
-                "id": chunk_id,
-                "object": "chat.completion.chunk",
-                "created": created,
-                "model": model_name,
-                "choices": [
-                    {"index": 0, "delta": {"content": sources_text}, "finish_reason": None}
-                ],
-            }
-            yield f"data: {json.dumps(data)}\n\n"
+        # Sources removed - user requested no document citations
 
         yield "data: [DONE]\n\n"
 

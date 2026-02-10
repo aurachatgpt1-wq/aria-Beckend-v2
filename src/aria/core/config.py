@@ -42,9 +42,9 @@ class Settings(BaseSettings):
     CHUNK_OVERLAP: int = 200
 
     # MMR (Maximum Marginal Relevance) Parameters
-    RETRIEVAL_K: int = 5  # Base number of documents (can be increased adaptively)
-    RETRIEVAL_FETCH_K: int = 30  # Increased initial fetch for better relevance
-    RETRIEVAL_LAMBDA_MULT: float = 0.8  # High relevance focus (0.8 = prioritize relevance over diversity)
+    RETRIEVAL_K: int = 8  # Increased for better alarm code coverage
+    RETRIEVAL_FETCH_K: int = 50  # Increased initial fetch for specific codes
+    RETRIEVAL_LAMBDA_MULT: float = 0.9  # Very high relevance focus
 
     # LLM Parameters for RAG (low temperature = less hallucination, more factual)
     TEMPERATURE: float = 0.1  # Very low temperature for factual accuracy (RAG mode)

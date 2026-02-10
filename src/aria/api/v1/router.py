@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from aria.api.v1.endpoints.chat import router as chat_router
 from aria.api.v1.endpoints.health import router as health_router
 from aria.api.v1.endpoints.debug import router as debug_router
+from aria.api.v1.endpoints.diagnostics import router as diagnostics_router
 
 api_router = APIRouter()
 
@@ -15,3 +16,4 @@ api_router = APIRouter()
 api_router.include_router(chat_router, tags=["chat"])
 api_router.include_router(health_router, tags=["health"])
 api_router.include_router(debug_router, tags=["debug"])
+api_router.include_router(diagnostics_router, tags=["diagnostics"])

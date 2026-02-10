@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AriA Smart Diagnostics</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 700px;
+        }
+
+        .card {
+            background: rgba(60, 60, 80, 0.7);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-icon {
+            width: 24px;
+            height: 24px;
+            color: #4A9EFF;
+        }
+
+        .header-title {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .status-text {
+            font-size: 1rem;
+            font-weight: 600;
+            transition: color 0.3s;
+        }
+
+        .status-analyzing { color: #4A9EFF; }
+        .status-found { color: #FF6B6B; }
+        .status-ready { color: #00D9A5; }
+
+        /* Input Section */
+        .input-section {
+            margin-bottom: 25px;
+        }
+
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+        }
+
+        .alarm-input {
+            flex: 1;
+            background: rgba(80, 80, 100, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 16px 20px;
+            font-size: 1.1rem;
+            color: #fff;
+            outline: none;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .alarm-input::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .alarm-input:focus {
+            border-color: #4A9EFF;
+            box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.2);
+        }
+
+        .analyze-btn {
+            background: linear-gradient(135deg, #4A9EFF, #6366F1);
+            border: none;
+            border-radius: 16px;
+            padding: 16px 28px;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.3s;
+        }
+
+        .analyze-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+        }
+
+        .analyze-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Error Display */
+        .error-box {
+            background: rgba(210, 100, 120, 0.5);
+            border: 1px solid rgba(255, 100, 100, 0.3);
+            border-radius: 16px;
+            padding: 18px 22px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .error-icon {
+            color: #FF6B6B;
+            font-size: 1.5rem;
+        }
+
+        .error-content h4 {
+            color: #fff;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .error-content p {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.95rem;
+            margin-top: 4px;
+        }
+
+        /* Loading Animation */
+        .loading-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 0;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(74, 158, 255, 0.3);
+            border-top-color: #4A9EFF;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            color: rgba(255, 255, 255, 0.7);
+            margin-top: 16px;
+            font-size: 1rem;
+        }
+
+        /* Root Cause Section */
+        .root-cause {
+            background: rgba(50, 50, 70, 0.6);
+            border-radius: 16px;
+            padding: 20px 24px;
+            margin-bottom: 25px;
+            border-left: 4px solid #FFB800;
+        }
+
+        .root-cause-title {
+            color: #FFB800;
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .root-cause-text {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        /* Repair Steps */
+        .repair-section {
+            margin-top: 20px;
+        }
+
+        .repair-title {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 16px;
+        }
+
+        .step-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .step-item {
+            background: rgba(60, 60, 80, 0.8);
+            border-radius: 14px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .step-item:hover {
+            background: rgba(70, 70, 95, 0.9);
+            transform: translateX(4px);
+        }
+
+        .step-item.active {
+            background: rgba(74, 158, 255, 0.15);
+            border-color: rgba(74, 158, 255, 0.4);
+        }
+
+        .step-item.completed {
+            opacity: 0.7;
+        }
+
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        .step-number.pending {
+            background: rgba(100, 100, 120, 0.6);
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .step-number.active {
+            background: #4A9EFF;
+            color: #fff;
+        }
+
+        .step-number.completed {
+            background: #00D9A5;
+            color: #fff;
+        }
+
+        .step-content {
+            flex: 1;
+        }
+
+        .step-title {
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+
+        .step-title.pending {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .step-description {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.9rem;
+            margin-top: 6px;
+            display: none;
+        }
+
+        .step-item.active .step-description,
+        .step-item.expanded .step-description {
+            display: block;
+        }
+
+        .step-arrow {
+            color: #4A9EFF;
+            font-size: 1.2rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .step-item.active .step-arrow {
+            opacity: 1;
+        }
+
+        .checkmark {
+            color: #00D9A5;
+            font-size: 1.2rem;
+        }
+
+        /* Report Issue Button */
+        .report-issue-btn {
+            background: rgba(255, 107, 107, 0.2);
+            border: 1px solid rgba(255, 107, 107, 0.5);
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            color: #FF6B6B;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-left: auto;
+            display: none;
+        }
+
+        .step-item.active .report-issue-btn {
+            display: block;
+        }
+
+        .report-issue-btn:hover {
+            background: rgba(255, 107, 107, 0.4);
+            transform: scale(1.05);
+        }
+
+        /* Issue Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: rgba(60, 60, 80, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            width: 90%;
+            max-width: 500px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            color: #FF6B6B;
+            font-size: 1.2rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+
+        .modal-close:hover {
+            color: #fff;
+        }
+
+        .modal-step-info {
+            background: rgba(74, 158, 255, 0.15);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            border-left: 3px solid #4A9EFF;
+        }
+
+        .modal-step-label {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.8rem;
+            margin-bottom: 4px;
+        }
+
+        .modal-step-title {
+            color: #fff;
+            font-size: 1rem;
+        }
+
+        .issue-textarea {
+            width: 100%;
+            background: rgba(80, 80, 100, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            padding: 16px;
+            font-size: 1rem;
+            color: #fff;
+            resize: vertical;
+            min-height: 120px;
+            outline: none;
+            font-family: inherit;
+            margin-bottom: 20px;
+        }
+
+        .issue-textarea::placeholder {
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        .issue-textarea:focus {
+            border-color: #FF6B6B;
+            box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .modal-btn {
+            flex: 1;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .modal-btn-cancel {
+            background: rgba(100, 100, 120, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .modal-btn-cancel:hover {
+            background: rgba(100, 100, 120, 0.7);
+        }
+
+        .modal-btn-submit {
+            background: linear-gradient(135deg, #FF6B6B, #FF8E53);
+            border: none;
+            color: #fff;
+        }
+
+        .modal-btn-submit:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(255, 107, 107, 0.4);
+        }
+
+        .modal-btn-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Branch Steps */
+        .branch-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 16px 0 16px 16px;
+            padding-left: 16px;
+            border-left: 2px dashed #FF6B6B;
+        }
+
+        .branch-label {
+            background: rgba(255, 107, 107, 0.2);
+            color: #FF6B6B;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .branch-issue {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.85rem;
+            font-style: italic;
+        }
+
+        .step-item.branch {
+            margin-left: 20px;
+            border-left: 3px solid #FF6B6B;
+            background: rgba(255, 107, 107, 0.1);
+        }
+
+        .step-item.branch .step-number {
+            background: #FF6B6B;
+        }
+
+        .step-item.branch.completed .step-number {
+            background: #00D9A5;
+        }
+
+        /* Hidden states */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .card {
+                padding: 20px;
+            }
+
+            .input-wrapper {
+                flex-direction: column;
+            }
+
+            .analyze-btn {
+                width: 100%;
+            }
+
+            .modal-content {
+                margin: 20px;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <!-- Header -->
+            <div class="header">
+                <div class="header-left">
+                    <svg class="header-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                    </svg>
+                    <span class="header-title">Smart Diagnostics</span>
+                </div>
+                <span id="statusText" class="status-text">Ready</span>
+            </div>
+
+            <!-- Input Section -->
+            <div class="input-section">
+                <div class="input-wrapper">
+                    <input 
+                        type="text" 
+                        id="alarmInput" 
+                        class="alarm-input" 
+                        placeholder="Enter alarm code (e.g., F3046)"
+                        autocomplete="off"
+                    >
+                    <button id="analyzeBtn" class="analyze-btn" onclick="analyzeAlarm()">
+                        Analyze
+                    </button>
+                </div>
+            </div>
+
+            <!-- Error Display -->
+            <div id="errorBox" class="error-box hidden">
+                <span class="error-icon">⚠</span>
+                <div class="error-content">
+                    <h4>Error Code: <span id="errorCode"></span></h4>
+                    <p id="errorDescription"></p>
+                </div>
+            </div>
+
+            <!-- Loading Section -->
+            <div id="loadingSection" class="loading-section hidden">
+                <div class="spinner"></div>
+                <p class="loading-text">AriA analyzing...</p>
+            </div>
+
+            <!-- Results Section -->
+            <div id="resultsSection" class="hidden">
+                <!-- Root Cause -->
+                <div class="root-cause">
+                    <div class="root-cause-title">Root Cause Identified</div>
+                    <p id="rootCauseText" class="root-cause-text"></p>
+                </div>
+
+                <!-- Repair Steps -->
+                <div class="repair-section">
+                    <div class="repair-title">Repair Steps:</div>
+                    <div id="stepList" class="step-list">
+                        <!-- Steps will be inserted here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Issue Modal -->
+    <div id="issueModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <span>⚠</span>
+                    Report Issue
+                </div>
+                <button class="modal-close" onclick="closeIssueModal()">×</button>
+            </div>
+            <div class="modal-step-info">
+                <div class="modal-step-label">Current Step</div>
+                <div id="modalStepTitle" class="modal-step-title"></div>
+            </div>
+            <textarea 
+                id="issueText" 
+                class="issue-textarea" 
+                placeholder="Describe the problem you encountered (e.g., 'Component is damaged', 'Cannot access the panel', 'Found additional corrosion')..."
+            ></textarea>
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-cancel" onclick="closeIssueModal()">Cancel</button>
+                <button id="submitIssueBtn" class="modal-btn modal-btn-submit" onclick="submitIssue()">
+                    Generate New Steps
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8081/v1/diagnostics';
+        const BRANCH_URL = 'http://localhost:8081/v1/diagnostics/branch';
+        
+        const alarmInput = document.getElementById('alarmInput');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const statusText = document.getElementById('statusText');
+        const errorBox = document.getElementById('errorBox');
+        const loadingSection = document.getElementById('loadingSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const rootCauseText = document.getElementById('rootCauseText');
+        const stepList = document.getElementById('stepList');
+        const issueModal = document.getElementById('issueModal');
+
+        let currentStep = 0;
+        let steps = [];
+        let currentAlarmCode = '';
+        let issueStepIndex = -1;
+
+        // Enter key handler
+        alarmInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                analyzeAlarm();
+            }
+        });
+
+        async function analyzeAlarm() {
+            const alarmCode = alarmInput.value.trim();
+            
+            if (!alarmCode) {
+                showError(alarmCode, 'Please enter an alarm code');
+                return;
+            }
+
+            currentAlarmCode = alarmCode;
+
+            // Reset UI
+            hideAll();
+            showLoading();
+            updateStatus('Analyzing...', 'analyzing');
+            analyzeBtn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ alarm_code: alarmCode }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Short delay for UX
+                await new Promise(resolve => setTimeout(resolve, 800));
+
+                hideLoading();
+                
+                if (data.status === 'not_found') {
+                    showError(data.alarm_code, 'Alarm code not found in documentation');
+                    updateStatus('Not Found', 'found');
+                } else {
+                    showResults(data);
+                    updateStatus('Solution Ready', 'ready');
+                }
+
+            } catch (error) {
+                hideLoading();
+                showError(alarmCode, 'Connection error. Make sure the server is running.');
+                updateStatus('Error', 'found');
+                console.error('Error:', error);
+            } finally {
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        function hideAll() {
+            errorBox.classList.add('hidden');
+            loadingSection.classList.add('hidden');
+            resultsSection.classList.add('hidden');
+        }
+
+        function showLoading() {
+            loadingSection.classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            loadingSection.classList.add('hidden');
+        }
+
+        function showError(code, description) {
+            document.getElementById('errorCode').textContent = code;
+            document.getElementById('errorDescription').textContent = description;
+            errorBox.classList.remove('hidden');
+        }
+
+        function updateStatus(text, type) {
+            statusText.textContent = text;
+            statusText.className = 'status-text';
+            if (type) {
+                statusText.classList.add(`status-${type}`);
+            }
+        }
+
+        function showResults(data) {
+            // Show root cause
+            rootCauseText.textContent = data.root_cause;
+            
+            // Build steps
+            steps = data.repair_steps.map((step, i) => ({
+                ...step,
+                isBranch: false,
+                branchIssue: null
+            }));
+            currentStep = 0;
+            
+            renderSteps();
+            
+            resultsSection.classList.remove('hidden');
+        }
+
+        function renderSteps() {
+            stepList.innerHTML = '';
+            
+            steps.forEach((step, index) => {
+                // If this step has a branch, show branch indicator before branch steps
+                if (step.branchIssue && index > 0 && !steps[index - 1].isBranch) {
+                    const branchIndicator = document.createElement('div');
+                    branchIndicator.className = 'branch-indicator';
+                    branchIndicator.innerHTML = `
+                        <span class="branch-label">Issue Detected</span>
+                        <span class="branch-issue">"${step.branchIssue}"</span>
+                    `;
+                    stepList.appendChild(branchIndicator);
+                }
+                
+                const stepItem = document.createElement('div');
+                stepItem.className = 'step-item' + (step.isBranch ? ' branch' : '');
+                stepItem.dataset.index = index;
+                
+                if (index === currentStep) {
+                    stepItem.classList.add('active');
+                } else if (index < currentStep) {
+                    stepItem.classList.add('completed');
+                }
+                
+                const isActive = index === currentStep;
+                const isCompleted = index < currentStep;
+                const isPending = index > currentStep;
+                
+                stepItem.innerHTML = `
+                    <div class="step-number ${isActive ? 'active' : (isCompleted ? 'completed' : 'pending')}">${step.step_number}</div>
+                    <div class="step-content">
+                        <div class="step-title ${isPending ? 'pending' : ''}">${step.title}</div>
+                        <div class="step-description">${step.description}</div>
+                    </div>
+                    <button class="report-issue-btn" onclick="openIssueModal(${index}, event)">⚠ Report Issue</button>
+                    <span class="step-arrow" style="${isActive ? '' : 'display:none'}">›</span>
+                    <span class="checkmark ${isCompleted ? '' : 'hidden'}">✓</span>
+                `;
+                
+                stepItem.addEventListener('click', (e) => {
+                    if (!e.target.classList.contains('report-issue-btn')) {
+                        selectStep(index);
+                    }
+                });
+                stepList.appendChild(stepItem);
+            });
+        }
+
+        function selectStep(index) {
+            currentStep = index;
+            renderSteps();
+        }
+
+        // Issue Modal Functions
+        function openIssueModal(stepIndex, event) {
+            event.stopPropagation();
+            issueStepIndex = stepIndex;
+            const step = steps[stepIndex];
+            document.getElementById('modalStepTitle').textContent = `Step ${step.step_number}: ${step.title}`;
+            document.getElementById('issueText').value = '';
+            issueModal.classList.remove('hidden');
+        }
+
+        function closeIssueModal() {
+            issueModal.classList.add('hidden');
+            issueStepIndex = -1;
+        }
+
+        async function submitIssue() {
+            const issueText = document.getElementById('issueText').value.trim();
+            
+            if (!issueText) {
+                alert('Please describe the issue');
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitIssueBtn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Generating...';
+
+            try {
+                const currentStepData = steps[issueStepIndex];
+                
+                const response = await fetch(BRANCH_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        alarm_code: currentAlarmCode,
+                        current_step: currentStepData.title,
+                        issue_description: issueText
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Insert branch steps after current step
+                const branchSteps = data.repair_steps.map((step, i) => ({
+                    step_number: `${issueStepIndex + 1}.${i + 1}`,
+                    title: step.title,
+                    description: step.description,
+                    isBranch: true,
+                    branchIssue: i === 0 ? issueText : null
+                }));
+
+                // Insert after current step
+                steps.splice(issueStepIndex + 1, 0, ...branchSteps);
+                
+                // Re-render
+                closeIssueModal();
+                currentStep = issueStepIndex + 1; // Move to first branch step
+                renderSteps();
+                
+                updateStatus('Branch Added', 'ready');
+
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Failed to generate new steps. Please try again.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Generate New Steps';
+            }
+        }
+
+        // Close modal on overlay click
+        issueModal.addEventListener('click', (e) => {
+            if (e.target === issueModal) {
+                closeIssueModal();
+            }
+        });
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !issueModal.classList.contains('hidden')) {
+                closeIssueModal();
+            }
+        });
+    </script>
+</body>
+</html>

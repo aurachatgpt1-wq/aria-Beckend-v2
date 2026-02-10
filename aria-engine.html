@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aria Engine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 700px;
+            height: 90vh;
+            max-height: 800px;
+            background: rgba(60, 60, 80, 0.7);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Header */
+        .app-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 24px;
+            background: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-icon {
+            width: 24px;
+            height: 24px;
+            color: #4A9EFF;
+        }
+
+        .app-title {
+            color: #fff;
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .close-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: #888;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 100, 100, 0.3);
+            color: #fff;
+        }
+
+        /* Tabs */
+        .tabs-container {
+            display: flex;
+            background: rgba(0, 0, 0, 0.15);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 14px 20px;
+            background: transparent;
+            border: none;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .tab-btn:hover {
+            color: rgba(255, 255, 255, 0.7);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .tab-btn.active {
+            color: #4A9EFF;
+        }
+
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 20%;
+            width: 60%;
+            height: 2px;
+            background: linear-gradient(90deg, #4A9EFF, #6366F1);
+            border-radius: 2px;
+        }
+
+        /* Tab Content */
+        .tab-content {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .tab-content.active {
+            display: flex;
+        }
+
+        /* ===================== CHAT TAB ===================== */
+        .messages-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .messages-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .messages-area::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .messages-area::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 14px 18px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.6;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #4A9EFF, #6366F1);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+            background: rgba(80, 80, 100, 0.6);
+            color: #e0e0e0;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-label {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.5);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .message.user .message-label {
+            text-align: right;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .typing-indicator {
+            display: flex;
+            gap: 4px;
+            padding: 14px 18px;
+            background: rgba(80, 80, 100, 0.6);
+            border-radius: 18px;
+            align-self: flex-start;
+            width: fit-content;
+        }
+
+        .typing-indicator span {
+            width: 8px;
+            height: 8px;
+            background: #4A9EFF;
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out;
+        }
+
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        .input-area {
+            padding: 16px 20px;
+            background: rgba(0, 0, 0, 0.15);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .message-input {
+            flex: 1;
+            padding: 14px 18px;
+            background: rgba(80, 80, 100, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .message-input:focus {
+            border-color: #4A9EFF;
+            box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.2);
+        }
+
+        .message-input::placeholder {
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        .send-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4A9EFF, #6366F1);
+            border: none;
+            color: #fff;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .send-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* ===================== DIAGNOSTICS TAB ===================== */
+        .diagnostics-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+            overflow: hidden;
+        }
+
+        .diag-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .status-text {
+            font-size: 1rem;
+            font-weight: 600;
+            transition: color 0.3s;
+        }
+
+        .status-analyzing { color: #4A9EFF; }
+        .status-found { color: #FF6B6B; }
+        .status-ready { color: #00D9A5; }
+
+        .alarm-input-section {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .alarm-input {
+            flex: 1;
+            background: rgba(80, 80, 100, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 16px 20px;
+            font-size: 1.1rem;
+            color: #fff;
+            outline: none;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .alarm-input::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .alarm-input:focus {
+            border-color: #4A9EFF;
+            box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.2);
+        }
+
+        .analyze-btn {
+            background: linear-gradient(135deg, #4A9EFF, #6366F1);
+            border: none;
+            border-radius: 16px;
+            padding: 16px 28px;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.3s;
+        }
+
+        .analyze-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+        }
+
+        .analyze-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Error Display */
+        .error-box {
+            background: rgba(210, 100, 120, 0.5);
+            border: 1px solid rgba(255, 100, 100, 0.3);
+            border-radius: 16px;
+            padding: 18px 22px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .error-icon {
+            color: #FF6B6B;
+            font-size: 1.5rem;
+        }
+
+        .error-content h4 {
+            color: #fff;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .error-content p {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.95rem;
+            margin-top: 4px;
+        }
+
+        /* Loading Animation */
+        .loading-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 0;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(74, 158, 255, 0.3);
+            border-top-color: #4A9EFF;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            color: rgba(255, 255, 255, 0.7);
+            margin-top: 16px;
+            font-size: 1rem;
+        }
+
+        /* Root Cause Section */
+        .root-cause {
+            background: rgba(50, 50, 70, 0.6);
+            border-radius: 16px;
+            padding: 20px 24px;
+            margin-bottom: 20px;
+            border-left: 4px solid #FFB800;
+        }
+
+        .root-cause-title {
+            color: #FFB800;
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .root-cause-text {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        /* Repair Steps */
+        .repair-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .repair-title {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 16px;
+        }
+
+        .step-list {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 8px;
+        }
+
+        .step-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .step-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .step-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        .step-item {
+            background: rgba(60, 60, 80, 0.8);
+            border-radius: 14px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .step-item:hover {
+            background: rgba(70, 70, 95, 0.9);
+            transform: translateX(4px);
+        }
+
+        .step-item.active {
+            background: rgba(74, 158, 255, 0.15);
+            border-color: rgba(74, 158, 255, 0.4);
+        }
+
+        .step-item.completed {
+            opacity: 0.7;
+        }
+
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        .step-number.pending {
+            background: rgba(100, 100, 120, 0.6);
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .step-number.active {
+            background: #4A9EFF;
+            color: #fff;
+        }
+
+        .step-number.completed {
+            background: #00D9A5;
+            color: #fff;
+        }
+
+        .step-content {
+            flex: 1;
+        }
+
+        .step-title {
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+
+        .step-title.pending {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .step-description {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.9rem;
+            margin-top: 6px;
+            display: none;
+        }
+
+        .step-item.active .step-description,
+        .step-item.expanded .step-description {
+            display: block;
+        }
+
+        .step-arrow {
+            color: #4A9EFF;
+            font-size: 1.2rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .step-item.active .step-arrow {
+            opacity: 1;
+        }
+
+        .checkmark {
+            color: #00D9A5;
+            font-size: 1.2rem;
+        }
+
+        /* Report Issue Button */
+        .report-issue-btn {
+            background: rgba(255, 107, 107, 0.2);
+            border: 1px solid rgba(255, 107, 107, 0.5);
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            color: #FF6B6B;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-left: auto;
+            display: none;
+        }
+
+        .step-item.active .report-issue-btn {
+            display: block;
+        }
+
+        .report-issue-btn:hover {
+            background: rgba(255, 107, 107, 0.4);
+            transform: scale(1.05);
+        }
+
+        /* Branch Steps */
+        .branch-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 16px 0 16px 16px;
+            padding-left: 16px;
+            border-left: 2px dashed #FF6B6B;
+        }
+
+        .branch-label {
+            background: rgba(255, 107, 107, 0.2);
+            color: #FF6B6B;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .branch-issue {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.85rem;
+            font-style: italic;
+        }
+
+        .step-item.branch {
+            margin-left: 20px;
+            border-left: 3px solid #FF6B6B;
+            background: rgba(255, 107, 107, 0.1);
+        }
+
+        .step-item.branch .step-number {
+            background: #FF6B6B;
+        }
+
+        .step-item.branch.completed .step-number {
+            background: #00D9A5;
+        }
+
+        /* Issue Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: rgba(60, 60, 80, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            width: 90%;
+            max-width: 500px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            color: #FF6B6B;
+            font-size: 1.2rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+
+        .modal-close:hover {
+            color: #fff;
+        }
+
+        .modal-step-info {
+            background: rgba(74, 158, 255, 0.15);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            border-left: 3px solid #4A9EFF;
+        }
+
+        .modal-step-label {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.8rem;
+            margin-bottom: 4px;
+        }
+
+        .modal-step-title {
+            color: #fff;
+            font-size: 1rem;
+        }
+
+        .issue-textarea {
+            width: 100%;
+            background: rgba(80, 80, 100, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            padding: 16px;
+            font-size: 1rem;
+            color: #fff;
+            resize: vertical;
+            min-height: 120px;
+            outline: none;
+            font-family: inherit;
+            margin-bottom: 20px;
+        }
+
+        .issue-textarea::placeholder {
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        .issue-textarea:focus {
+            border-color: #FF6B6B;
+            box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .modal-btn {
+            flex: 1;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .modal-btn-cancel {
+            background: rgba(100, 100, 120, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .modal-btn-cancel:hover {
+            background: rgba(100, 100, 120, 0.7);
+        }
+
+        .modal-btn-submit {
+            background: linear-gradient(135deg, #FF6B6B, #FF8E53);
+            border: none;
+            color: #fff;
+        }
+
+        .modal-btn-submit:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(255, 107, 107, 0.4);
+        }
+
+        .modal-btn-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .app-container {
+                height: 100vh;
+                max-height: none;
+                border-radius: 0;
+            }
+
+            .alarm-input-section {
+                flex-direction: column;
+            }
+
+            .analyze-btn {
+                width: 100%;
+            }
+
+            .modal-content {
+                margin: 20px;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <div class="app-header">
+            <div class="header-left">
+                <svg class="header-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                </svg>
+                <span class="app-title">Aria Engine</span>
+            </div>
+            <button class="close-btn" onclick="window.close()">×</button>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs-container">
+            <button class="tab-btn active" data-tab="chat" onclick="switchTab('chat')">
+                💬 Chat
+            </button>
+            <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">
+                🔧 Smart Diagnostics
+            </button>
+        </div>
+
+        <!-- ===================== CHAT TAB ===================== -->
+        <div class="tab-content active" id="chatTab">
+            <div class="messages-area" id="messagesArea">
+                <div class="message assistant">
+                    <div class="message-label">Aria</div>
+                    Ciao! Sono Aria, il tuo assistente per la manutenzione dei forni BKR-G-L 4000x32. Come posso aiutarti?
+                </div>
+            </div>
+            <div class="input-area">
+                <div class="input-wrapper">
+                    <input type="text" class="message-input" id="chatInput" 
+                           placeholder="Scrivi un messaggio..." 
+                           onkeypress="handleChatKeypress(event)">
+                    <button class="send-btn" id="sendBtn" onclick="sendChatMessage()">
+                        ➤
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================== DIAGNOSTICS TAB ===================== -->
+        <div class="tab-content" id="diagnosticsTab">
+            <div class="diagnostics-content">
+                <!-- Header with Status -->
+                <div class="diag-header">
+                    <span style="color: rgba(255,255,255,0.6); font-size: 0.9rem;">Inserisci un codice allarme</span>
+                    <span id="statusText" class="status-text">Ready</span>
+                </div>
+
+                <!-- Input Section -->
+                <div class="alarm-input-section">
+                    <input 
+                        type="text" 
+                        id="alarmInput" 
+                        class="alarm-input" 
+                        placeholder="Es. F3046, FM01201"
+                        autocomplete="off"
+                        onkeypress="handleAlarmKeypress(event)"
+                    >
+                    <button id="analyzeBtn" class="analyze-btn" onclick="analyzeAlarm()">
+                        Analizza
+                    </button>
+                </div>
+
+                <!-- Error Display -->
+                <div id="errorBox" class="error-box hidden">
+                    <span class="error-icon">⚠</span>
+                    <div class="error-content">
+                        <h4>Errore: <span id="errorCode"></span></h4>
+                        <p id="errorDescription"></p>
+                    </div>
+                </div>
+
+                <!-- Loading Section -->
+                <div id="loadingSection" class="loading-section hidden">
+                    <div class="spinner"></div>
+                    <p class="loading-text">Aria sta analizzando...</p>
+                </div>
+
+                <!-- Results Section -->
+                <div id="resultsSection" class="hidden" style="flex: 1; display: flex; flex-direction: column; overflow: hidden;">
+                    <!-- Root Cause -->
+                    <div class="root-cause">
+                        <div class="root-cause-title">Causa Identificata</div>
+                        <p id="rootCauseText" class="root-cause-text"></p>
+                    </div>
+
+                    <!-- Repair Steps -->
+                    <div class="repair-section">
+                        <div class="repair-title">Fasi di Riparazione:</div>
+                        <div id="stepList" class="step-list">
+                            <!-- Steps will be inserted here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Issue Modal -->
+    <div id="issueModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <span>⚠</span>
+                    Segnala Problema
+                </div>
+                <button class="modal-close" onclick="closeIssueModal()">×</button>
+            </div>
+            <div class="modal-step-info">
+                <div class="modal-step-label">Fase Corrente</div>
+                <div id="modalStepTitle" class="modal-step-title"></div>
+            </div>
+            <textarea 
+                id="issueText" 
+                class="issue-textarea" 
+                placeholder="Descrivi il problema riscontrato (es. 'Componente danneggiato', 'Non riesco ad accedere al pannello', 'Trovata corrosione')..."
+            ></textarea>
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-cancel" onclick="closeIssueModal()">Annulla</button>
+                <button id="submitIssueBtn" class="modal-btn modal-btn-submit" onclick="submitIssue()">
+                    Genera Nuove Fasi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE = 'http://127.0.0.1:8081';
+        const API_CHAT = `${API_BASE}/v1/chat/completions`;
+        const API_DIAGNOSTICS = `${API_BASE}/v1/diagnostics`;
+        const API_BRANCH = `${API_BASE}/v1/diagnostics/branch`;
+
+        // Tab state
+        let currentTab = 'chat';
+
+        // Chat state
+        let chatSessionId = generateSessionId();
+
+        // Diagnostics state
+        let currentStep = 0;
+        let steps = [];
+        let currentAlarmCode = '';
+        let issueStepIndex = -1;
+
+        function generateSessionId() {
+            return 'session-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        }
+
+        // ===================== TAB SWITCHING =====================
+        function switchTab(tabName) {
+            currentTab = tabName;
+            
+            // Update buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === tabName);
+            });
+
+            // Update content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(tabName + 'Tab').classList.add('active');
+
+            // Focus appropriate input
+            if (tabName === 'chat') {
+                document.getElementById('chatInput').focus();
+            } else {
+                document.getElementById('alarmInput').focus();
+            }
+        }
+
+        // ===================== CHAT FUNCTIONS =====================
+        function handleChatKeypress(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendChatMessage();
+            }
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+
+            const sendBtn = document.getElementById('sendBtn');
+            sendBtn.disabled = true;
+            input.value = '';
+
+            // Add user message
+            addChatMessage('user', message);
+
+            // Add typing indicator
+            const typingId = addTypingIndicator();
+
+            try {
+                const response = await fetch(API_CHAT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        messages: [{ role: 'user', content: message }],
+                        model: 'gpt-oss:120b-cloud',
+                        stream: false
+                    })
+                });
+
+                removeTypingIndicator(typingId);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const content = data.choices?.[0]?.message?.content || 'Errore nella risposta';
+                    addChatMessage('assistant', content);
+                } else {
+                    addChatMessage('assistant', 'Errore di connessione al server.');
+                }
+            } catch (error) {
+                removeTypingIndicator(typingId);
+                addChatMessage('assistant', 'Errore: impossibile connettersi al server.');
+            }
+
+            sendBtn.disabled = false;
+            input.focus();
+        }
+
+        function addChatMessage(role, content) {
+            const messagesArea = document.getElementById('messagesArea');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+            
+            const label = role === 'user' ? 'Tu' : 'Aria';
+            messageDiv.innerHTML = `
+                <div class="message-label">${label}</div>
+                ${formatChatMessage(content)}
+            `;
+            
+            messagesArea.appendChild(messageDiv);
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+        }
+
+        function formatChatMessage(content) {
+            return content
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function addTypingIndicator() {
+            const messagesArea = document.getElementById('messagesArea');
+            const id = 'typing-' + Date.now();
+            const indicator = document.createElement('div');
+            indicator.className = 'typing-indicator';
+            indicator.id = id;
+            indicator.innerHTML = '<span></span><span></span><span></span>';
+            messagesArea.appendChild(indicator);
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+            return id;
+        }
+
+        function removeTypingIndicator(id) {
+            const indicator = document.getElementById(id);
+            if (indicator) indicator.remove();
+        }
+
+        // ===================== DIAGNOSTICS FUNCTIONS =====================
+        function handleAlarmKeypress(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                analyzeAlarm();
+            }
+        }
+
+        async function analyzeAlarm() {
+            const alarmCode = document.getElementById('alarmInput').value.trim().toUpperCase();
+            
+            if (!alarmCode) {
+                showError(alarmCode, 'Inserisci un codice allarme');
+                return;
+            }
+
+            currentAlarmCode = alarmCode;
+
+            // Reset UI
+            hideAllDiag();
+            showLoading();
+            updateStatus('Analisi...', 'analyzing');
+            document.getElementById('analyzeBtn').disabled = true;
+
+            try {
+                const response = await fetch(API_DIAGNOSTICS, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ alarm_code: alarmCode }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Short delay for UX
+                await new Promise(resolve => setTimeout(resolve, 800));
+
+                hideLoading();
+                
+                if (data.status === 'not_found') {
+                    showError(data.alarm_code, 'Codice allarme non trovato nella documentazione');
+                    updateStatus('Non Trovato', 'found');
+                } else {
+                    showResults(data);
+                    updateStatus('Soluzione Pronta', 'ready');
+                }
+
+            } catch (error) {
+                hideLoading();
+                showError(alarmCode, 'Errore di connessione. Assicurati che il server sia attivo.');
+                updateStatus('Errore', 'found');
+                console.error('Error:', error);
+            } finally {
+                document.getElementById('analyzeBtn').disabled = false;
+            }
+        }
+
+        function hideAllDiag() {
+            document.getElementById('errorBox').classList.add('hidden');
+            document.getElementById('loadingSection').classList.add('hidden');
+            document.getElementById('resultsSection').classList.add('hidden');
+        }
+
+        function showLoading() {
+            document.getElementById('loadingSection').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingSection').classList.add('hidden');
+        }
+
+        function showError(code, description) {
+            document.getElementById('errorCode').textContent = code;
+            document.getElementById('errorDescription').textContent = description;
+            document.getElementById('errorBox').classList.remove('hidden');
+        }
+
+        function updateStatus(text, type) {
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = text;
+            statusText.className = 'status-text';
+            if (type) {
+                statusText.classList.add(`status-${type}`);
+            }
+        }
+
+        function showResults(data) {
+            // Show root cause
+            document.getElementById('rootCauseText').textContent = data.root_cause;
+            
+            // Build steps
+            steps = data.repair_steps.map((step, i) => ({
+                ...step,
+                isBranch: false,
+                branchIssue: null
+            }));
+            currentStep = 0;
+            
+            renderSteps();
+            
+            document.getElementById('resultsSection').classList.remove('hidden');
+        }
+
+        function renderSteps() {
+            const stepList = document.getElementById('stepList');
+            stepList.innerHTML = '';
+            
+            steps.forEach((step, index) => {
+                // If this step has a branch, show branch indicator before branch steps
+                if (step.branchIssue && index > 0 && !steps[index - 1].isBranch) {
+                    const branchIndicator = document.createElement('div');
+                    branchIndicator.className = 'branch-indicator';
+                    branchIndicator.innerHTML = `
+                        <span class="branch-label">Problema Rilevato</span>
+                        <span class="branch-issue">"${step.branchIssue}"</span>
+                    `;
+                    stepList.appendChild(branchIndicator);
+                }
+                
+                const stepItem = document.createElement('div');
+                stepItem.className = 'step-item' + (step.isBranch ? ' branch' : '');
+                stepItem.dataset.index = index;
+                
+                if (index === currentStep) {
+                    stepItem.classList.add('active');
+                } else if (index < currentStep) {
+                    stepItem.classList.add('completed');
+                }
+                
+                const isActive = index === currentStep;
+                const isCompleted = index < currentStep;
+                const isPending = index > currentStep;
+                
+                stepItem.innerHTML = `
+                    <div class="step-number ${isActive ? 'active' : (isCompleted ? 'completed' : 'pending')}">${step.step_number}</div>
+                    <div class="step-content">
+                        <div class="step-title ${isPending ? 'pending' : ''}">${step.title}</div>
+                        <div class="step-description">${step.description}</div>
+                    </div>
+                    <button class="report-issue-btn" onclick="openIssueModal(${index}, event)">⚠ Segnala</button>
+                    <span class="step-arrow" style="${isActive ? '' : 'display:none'}">›</span>
+                    <span class="checkmark ${isCompleted ? '' : 'hidden'}">✓</span>
+                `;
+                
+                stepItem.addEventListener('click', (e) => {
+                    if (!e.target.classList.contains('report-issue-btn')) {
+                        selectStep(index);
+                    }
+                });
+                stepList.appendChild(stepItem);
+            });
+        }
+
+        function selectStep(index) {
+            currentStep = index;
+            renderSteps();
+        }
+
+        // Issue Modal Functions
+        function openIssueModal(stepIndex, event) {
+            event.stopPropagation();
+            issueStepIndex = stepIndex;
+            const step = steps[stepIndex];
+            document.getElementById('modalStepTitle').textContent = `Fase ${step.step_number}: ${step.title}`;
+            document.getElementById('issueText').value = '';
+            document.getElementById('issueModal').classList.remove('hidden');
+        }
+
+        function closeIssueModal() {
+            document.getElementById('issueModal').classList.add('hidden');
+            issueStepIndex = -1;
+        }
+
+        async function submitIssue() {
+            const issueText = document.getElementById('issueText').value.trim();
+            
+            if (!issueText) {
+                alert('Descrivi il problema riscontrato');
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitIssueBtn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Generazione...';
+
+            try {
+                const currentStepData = steps[issueStepIndex];
+                
+                const response = await fetch(API_BRANCH, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        alarm_code: currentAlarmCode,
+                        current_step: currentStepData.title,
+                        issue_description: issueText
+                    }),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Insert branch steps after current step
+                const branchSteps = data.repair_steps.map((step, i) => ({
+                    step_number: `${issueStepIndex + 1}.${i + 1}`,
+                    title: step.title,
+                    description: step.description,
+                    isBranch: true,
+                    branchIssue: i === 0 ? issueText : null
+                }));
+
+                // Insert after current step
+                steps.splice(issueStepIndex + 1, 0, ...branchSteps);
+                
+                // Re-render
+                closeIssueModal();
+                currentStep = issueStepIndex + 1; // Move to first branch step
+                renderSteps();
+                
+                updateStatus('Diramazione Aggiunta', 'ready');
+
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Impossibile generare le nuove fasi. Riprova.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Genera Nuove Fasi';
+            }
+        }
+
+        // Close modal on overlay click
+        document.getElementById('issueModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('issueModal')) {
+                closeIssueModal();
+            }
+        });
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !document.getElementById('issueModal').classList.contains('hidden')) {
+                closeIssueModal();
+            }
+        });
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('chatInput').focus();
+        });
+    </script>
+</body>
+</html>
