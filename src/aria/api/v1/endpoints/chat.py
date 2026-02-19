@@ -1,6 +1,9 @@
 import json
 import logging
+import re
 import time
+from pathlib import Path
+from typing import Dict, List
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -13,8 +16,238 @@ from aria.rag.conversation import ConversationManager, ConversationRole
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Global conversation managers by session
-_conversations: dict = {}
+# ===================== IMAGE INDEX FOR INLINE CHAT IMAGES =====================
+
+def _get_images_dir() -> Path:
+    """Get the images directory path."""
+    project_root = Path(__file__).resolve().parent.parent.parent.parent.parent
+    images_dir = project_root / "data" / "images"
+    if not images_dir.exists():
+        images_dir = Path.cwd() / "data" / "images"
+    return images_dir
+
+
+def _load_image_index() -> list:
+    """Load the image index from disk."""
+    index_file = _get_images_dir() / "index.json"
+    if not index_file.exists():
+        return []
+    try:
+        with open(index_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def _search_images_for_query(query: str, max_results: int = 2) -> list:
+    """Search image index for page renders relevant to the user's query.
+    
+    Images are now full-page PDF renders with all annotations included.
+    Handles Italian queries against English index topics using translation mapping.
+    Returns list of dicts: [{url, topic, page, filename}, ...]
+    """
+    index = _load_image_index()
+    if not index:
+        return []
+    
+    # Italian → English keyword mappings for technical terms
+    IT_EN_MAP = {
+        'pompa': ['pump', 'hydraulic'],
+        'idraulica': ['hydraulic', 'hydraulic unit'],
+        'idraulico': ['hydraulic', 'hydraulic unit'],
+        'sensore': ['sensor', 'pressure'],
+        'pressione': ['pressure'],
+        'bruciatore': ['burner', 'combustion'],
+        'catena': ['chain', 'chain lubrication'],
+        'nastro': ['belt', 'conveyor'],
+        'trasportatore': ['conveyor'],
+        'convogliatore': ['conveyor'],
+        'forno': ['oven'],
+        'motore': ['motor', 'drive'],
+        'cuscinetto': ['bearing'],
+        'albero': ['shaft'],
+        'ingranaggio': ['gear'],
+        'lubrificazione': ['lubrication'],
+        'vapore': ['steam'],
+        'valvola': ['valve', 'damper'],
+        'serranda': ['damper'],
+        'porta': ['door', 'inspection'],
+        'ispezione': ['inspection', 'door'],
+        'ventilatore': ['fan', 'turbulence'],
+        'ventola': ['fan', 'turbulence'],
+        'turbolenza': ['turbulence'],
+        'camera': ['chamber', 'combustion'],
+        'combustione': ['combustion', 'chamber', 'burner'],
+        'pietra': ['stone', 'stone plate'],
+        'piastra': ['plate', 'stone plate'],
+        'spazzola': ['brush'],
+        'tenda': ['curtain'],
+        'pannello': ['panel', 'relief'],
+        'sicurezza': ['safety', 'protection', 'risk'],
+        'protezione': ['protection'],
+        'rischio': ['risk'],
+        'elettrico': ['electrical', 'voltage'],
+        'elettrica': ['electrical', 'voltage'],
+        'ricambi': ['spare', 'spare parts'],
+        'ricambio': ['spare', 'spare parts'],
+        'manutenzione': ['maintenance'],
+        'alimentazione': ['infeed'],
+        'ingresso': ['infeed'],
+        'uscita': ['outfeed'],
+        'scarico': ['outfeed'],
+        'gruppo': ['group', 'unit'],
+        'traino': ['drive'],
+        'rinvio': ['idler', 'deflection'],
+        'folle': ['idler'],
+        'deviazione': ['deflection'],
+    }
+    
+    q_lower = query.lower()
+    # Extract meaningful words (skip short ones and common Italian stop words)
+    stop_words = {'il', 'lo', 'la', 'le', 'gli', 'un', 'una', 'di', 'del', 'della',
+                  'che', 'non', 'con', 'per', 'ho', 'ha', 'sono', 'è', 'come', 'dove',
+                  'qual', 'cosa', 'mi', 'si', 'ci', 'se', 'ma', 'anche', 'più', 'molto',
+                  'sul', 'sui', 'sulla', 'sulle', 'nel', 'nella', 'nei', 'nelle', 'al',
+                  'alla', 'alle', 'dal', 'dalla', 'dei', 'degli', 'delle', 'problema',
+                  'problemi', 'errore', 'allarme', 'the', 'a', 'an', 'is', 'in', 'on',
+                  'and', 'or', 'of', 'to', 'for', 'from', 'this', 'that', 'with',
+                  'trova', 'trovare', 'vedere', 'mostrare', 'quale', 'quali'}
+    
+    query_words = [w for w in re.findall(r'\b\w+\b', q_lower) if len(w) >= 3 and w not in stop_words]
+    
+    if not query_words:
+        return []
+    
+    # Expand query words with English translations
+    search_terms = set(query_words)  # Keep original words too
+    for word in query_words:
+        if word in IT_EN_MAP:
+            search_terms.update(IT_EN_MAP[word])
+    
+    logger.info(f"Image search: query_words={query_words}, expanded_terms={search_terms}")
+    
+    scored_results = []
+    
+    for entry in index:
+        topic_lower = entry.get("topic", "").lower()
+        section = entry.get("section", "").lower()
+        
+        # Score each entry
+        score = 0
+        matched_terms = 0
+        
+        for term in search_terms:
+            if term in topic_lower:
+                score += 10
+                matched_terms += 1
+            if term in section:
+                score += 3
+                matched_terms += 1
+        
+        # Bonus for matching multiple terms
+        if matched_terms >= 2:
+            score += 5 * matched_terms
+        
+        if score > 0 and entry.get("images"):
+            scored_results.append({
+                "score": score,
+                "topic": entry["topic"],
+                "page": entry["page"],
+                "section": entry["section"],
+                "images": entry["images"],
+            })
+    
+    # Sort by score
+    scored_results.sort(key=lambda x: x["score"], reverse=True)
+    
+    # Flatten to individual images, max N results
+    result_images = []
+    for entry in scored_results:
+        for img_file in entry["images"]:
+            if len(result_images) >= max_results:
+                break
+            result_images.append({
+                "url": f"/v1/images/file/{img_file}",
+                "filename": img_file,
+                "topic": entry["topic"],
+                "page": entry["page"],
+            })
+        if len(result_images) >= max_results:
+            break
+    
+    logger.info(f"Image search: found {len(result_images)} images for query '{query[:50]}'")
+    return result_images
+
+
+def _build_image_block(images: list) -> str:
+    """Build a special image block to append to the LLM response.
+    
+    Format: [IMG:url|topic|page] markers the frontend will parse and render.
+    """
+    if not images:
+        return ""
+    
+    block = "\n\n📐 **Disegni tecnici dal manuale:**\n"
+    for img in images:
+        block += f'[IMG:{img["url"]}|{img["topic"]}|{img["page"]}]\n'
+    return block
+
+# ===================== SERVER-SIDE THREAD STORAGE =====================
+# Stores full conversation history per session_id
+_thread_store: Dict[str, List[dict]] = {}
+MAX_THREAD_MESSAGES = 100  # Max messages per thread
+
+
+def _get_thread(session_id: str) -> List[dict]:
+    """Get or create a conversation thread."""
+    if session_id not in _thread_store:
+        _thread_store[session_id] = []
+    return _thread_store[session_id]
+
+
+def _append_to_thread(session_id: str, role: str, content: str):
+    """Append a message to the thread and enforce max size."""
+    thread = _get_thread(session_id)
+    thread.append({"role": role, "content": content})
+    # Keep thread within limits
+    if len(thread) > MAX_THREAD_MESSAGES:
+        _thread_store[session_id] = thread[-MAX_THREAD_MESSAGES:]
+
+
+def _build_full_messages(session_id: str, incoming_messages: list) -> list:
+    """Build full message list from thread + incoming messages.
+    
+    Strategy:
+    - If session_id is provided, merge thread history with new message
+    - The incoming messages may contain only the last user message (UI shortcut)
+      or the full history (OpenAI-compatible client)
+    - We detect which case and build accordingly
+    """
+    thread = _get_thread(session_id)
+    
+    # Extract the new user message (always the last one)
+    new_user_msg = incoming_messages[-1]
+    
+    # Check if frontend already sent full history (multiple messages)
+    if len(incoming_messages) > 1:
+        # Frontend sent full history - use it but also sync to thread
+        # This handles OpenAI-compatible clients
+        for msg in incoming_messages:
+            # Only add messages not already in thread
+            msg_dict = {"role": msg.role, "content": msg.content}
+            if msg_dict not in thread:
+                thread.append(msg_dict)
+        if len(thread) > MAX_THREAD_MESSAGES:
+            _thread_store[session_id] = thread[-MAX_THREAD_MESSAGES:]
+        # Return all messages as ChatMessage objects
+        return [ChatMessage(role=m["role"], content=m["content"]) for m in thread]
+    
+    # Frontend sent only the new message - use server thread for history
+    # Add new user message to thread
+    _append_to_thread(session_id, new_user_msg.role, new_user_msg.content)
+    
+    # Build full message list from thread
+    return [ChatMessage(role=m["role"], content=m["content"]) for m in _thread_store[session_id]]
 
 
 class StatefulChatRequest(BaseModel):
@@ -54,36 +287,78 @@ async def chat_completions(
     pipeline: RAGPipelineDep,
 ):
     """
-    Main chat endpoint.
-    Handles both streaming (SSE) and single response (JSON).
+    Main chat endpoint with server-side thread memory.
+    Maintains full conversation history per session_id.
     """
-    messages = request.messages
     model_used = settings.OLLAMA_MODEL
+    session_id = request.session_id or "default"
+    
+    # Build full message list from server-side thread + incoming
+    full_messages = _build_full_messages(session_id, request.messages)
+    
+    logger.info(f"[Thread {session_id}] Messages in thread: {len(full_messages)}, "
+                f"last user msg: {full_messages[-1].content[:80]}...")
 
-    # CASE 1: STREAMING (For UIs that support progressive text)
+    # CASE 1: STREAMING
     if request.stream:
+        async def stream_and_store():
+            """Stream response and store assistant reply in thread."""
+            assistant_response = ""
+            async for chunk_str in pipeline.astream_openai_format(full_messages, model_used):
+                # Intercept [DONE] - we'll send it ourselves after images
+                if "[DONE]" in chunk_str:
+                    continue
+                yield chunk_str
+                # Capture the response content
+                try:
+                    json_str = chunk_str.replace("data: ", "").strip()
+                    if json_str:
+                        data = json.loads(json_str)
+                        content_chunk = data["choices"][0]["delta"].get("content", "")
+                        if content_chunk:
+                            assistant_response += content_chunk
+                except (json.JSONDecodeError, KeyError):
+                    pass
+            
+            # Search for relevant images based on user query
+            user_query = full_messages[-1].content
+            relevant_images = _search_images_for_query(user_query)
+            if relevant_images:
+                image_block = _build_image_block(relevant_images)
+                assistant_response += image_block
+                # Stream image block as final content chunk
+                img_data = {
+                    "id": f"chatcmpl-img-{int(time.time())}",
+                    "object": "chat.completion.chunk",
+                    "created": int(time.time()),
+                    "model": model_used,
+                    "choices": [{"index": 0, "delta": {"content": image_block}, "finish_reason": None}],
+                }
+                yield f"data: {json.dumps(img_data)}\n\n"
+            
+            # Store assistant response in thread
+            if assistant_response:
+                _append_to_thread(session_id, "assistant", assistant_response)
+            
+            yield "data: [DONE]\n\n"
+        
         return StreamingResponse(
-            pipeline.astream_openai_format(messages, model_used), media_type="text/event-stream"
+            stream_and_store(), media_type="text/event-stream"
         )
 
-    # CASE 2: NO-STREAMING (Standard JSON request)
-    # Reuse stream logic for consistency (history/context handling),
-    # but accumulate all text before responding.
+    # CASE 2: NO-STREAMING
     full_response = ""
 
-    async for chunk_str in pipeline.astream_openai_format(messages, model_used):
-        # Ignore end-of-stream signal
+    async for chunk_str in pipeline.astream_openai_format(full_messages, model_used):
         if "[DONE]" in chunk_str:
             break
 
         try:
-            # Clean SSE format "data: {...}"
             json_str = chunk_str.replace("data: ", "").strip()
             if not json_str:
                 continue
 
             data = json.loads(json_str)
-            # Extract text fragment
             content_chunk = data["choices"][0]["delta"].get("content", "")
             if content_chunk:
                 full_response += content_chunk
@@ -93,6 +368,19 @@ async def chat_completions(
         except Exception as exc:
             logger.error(f"Error parsing chunk: {exc}")
             continue
+
+    # Store assistant response in server-side thread
+    _append_to_thread(session_id, "assistant", full_response)
+    
+    # Search for relevant images and append to response
+    user_query = full_messages[-1].content
+    relevant_images = _search_images_for_query(user_query)
+    if relevant_images:
+        image_block = _build_image_block(relevant_images)
+        full_response += image_block
+    
+    logger.info(f"[Thread {session_id}] Total messages now: {len(_get_thread(session_id))}, "
+                f"images found: {len(relevant_images)}")
 
     return JSONResponse(
         content={
@@ -108,6 +396,7 @@ async def chat_completions(
                 }
             ],
             "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+            "session_id": session_id,
         }
     )
 

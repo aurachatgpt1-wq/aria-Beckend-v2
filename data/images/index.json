@@ -1,0 +1,488 @@
+[
+  {
+    "page": 1,
+    "topic": "Viale Caproni 15/17 – 38068 – Rovereto – TN – ITALIA",
+    "section": "maintenance",
+    "images": [
+      "page01_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 7,
+    "topic": "1.1 CE MACHINERY MARKING",
+    "section": "safety",
+    "images": [
+      "page07_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 14,
+    "topic": "3 INSTALLATION",
+    "section": "safety",
+    "images": [
+      "page14_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 15,
+    "topic": "GENERAL OPERATING PROCEDURES",
+    "section": "maintenance",
+    "images": [
+      "page15_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 16,
+    "topic": "3.4.3 CONNECTION OF STEAM",
+    "section": "maintenance",
+    "images": [
+      "page16_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 17,
+    "topic": "4 DEMOLITION AND DISPOSAL",
+    "section": "safety",
+    "images": [
+      "page17_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 18,
+    "topic": "7 COMPOSITION OF THE SUPPLY",
+    "section": "maintenance",
+    "images": [
+      "page18_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 22,
+    "topic": "PAY ATTENTION !",
+    "section": "maintenance",
+    "images": [
+      "page22_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 23,
+    "topic": "9 FUNCTIONING AND USE",
+    "section": "safety",
+    "images": [
+      "page23_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 24,
+    "topic": "WARNING SIGNS",
+    "section": "maintenance",
+    "images": [
+      "page24_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 27,
+    "topic": "10.4 OVEN PRINCIPAL PARTS",
+    "section": "maintenance",
+    "images": [
+      "page27_full_3307x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 29,
+    "topic": "11  HYDRAULIC UNIT",
+    "section": "maintenance",
+    "images": [
+      "page29_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 30,
+    "topic": "11.1 AUTOMATIC MODE",
+    "section": "maintenance",
+    "images": [
+      "page30_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 32,
+    "topic": "11.4 HYDRAULIC DIAGRAM",
+    "section": "maintenance",
+    "images": [
+      "page32_full_3307x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 34,
+    "topic": "12.1 INSTALLATION OF THE CHAIN LUBRICATION UNIT",
+    "section": "maintenance",
+    "images": [
+      "page34_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 39,
+    "topic": "13 DANGERS",
+    "section": "safety",
+    "images": [
+      "page39_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 40,
+    "topic": "13.2 RELIEF PANELS",
+    "section": "maintenance",
+    "images": [
+      "page40_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 41,
+    "topic": "13.3 REVERSING POINTS OF OVEN BELT AND CHAINS",
+    "section": "maintenance",
+    "images": [
+      "page41_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 42,
+    "topic": "13.8  RISK OF INJURY FROM PARTS UNDER VOLTAGE",
+    "section": "maintenance",
+    "images": [
+      "page42_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 43,
+    "topic": "14 PROTECTION",
+    "section": "safety",
+    "images": [
+      "page43_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 44,
+    "topic": "14.2 OVEN PROTECTION",
+    "section": "safety",
+    "images": [
+      "page44_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 46,
+    "topic": "ANY OPERATIONS WITH THE ELECTRICITY INSIDE THE ELECTRICAL",
+    "section": "safety",
+    "images": [
+      "page46_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 52,
+    "topic": "Image A - High temperature chain",
+    "section": "maintenance",
+    "images": [
+      "page52_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 53,
+    "topic": "Deflection unit",
+    "section": "maintenance",
+    "images": [
+      "page53_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 54,
+    "topic": "Image E - Chain lubrication unit",
+    "section": "maintenance",
+    "images": [
+      "page54_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 55,
+    "topic": "Image L  - Burner",
+    "section": "maintenance",
+    "images": [
+      "page55_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 56,
+    "topic": "Image N  - Deflection group",
+    "section": "maintenance",
+    "images": [
+      "page56_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 57,
+    "topic": "Bild P - curtain in oven",
+    "section": "maintenance",
+    "images": [
+      "page57_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 59,
+    "topic": "16  SPARE PARTS",
+    "section": "spare_parts",
+    "images": [
+      "page59_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 60,
+    "topic": "OVEN INFEED CONVEYOR",
+    "section": "maintenance",
+    "images": [
+      "page60_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 61,
+    "topic": "16.2 OVEN INFEED ROLLER CONVEYOR",
+    "section": "maintenance",
+    "images": [
+      "page61_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 63,
+    "topic": "16.2.1 COMPLETE DRIVE GROUP",
+    "section": "maintenance",
+    "images": [
+      "page63_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 64,
+    "topic": "16.2.2 COMPLETE IDLER GROUP",
+    "section": "maintenance",
+    "images": [
+      "page64_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 65,
+    "topic": "16.3 CONVEYOR UNDER INFEED GROUP",
+    "section": "maintenance",
+    "images": [
+      "page65_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 67,
+    "topic": "16.3.1 COMPLETE DRIVE GROUP",
+    "section": "maintenance",
+    "images": [
+      "page67_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 68,
+    "topic": "16.4 OVEN INFEED GROUP",
+    "section": "maintenance",
+    "images": [
+      "page68_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 70,
+    "topic": "16.5 OVEN OUTFEED CONVEYOR",
+    "section": "maintenance",
+    "images": [
+      "page70_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 72,
+    "topic": "16.5.1  COMPLETE DRIVE SHAFT",
+    "section": "maintenance",
+    "images": [
+      "page72_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 73,
+    "topic": "16.6  RECIPROCATING CONVEYOR",
+    "section": "maintenance",
+    "images": [
+      "page73_full_2339x1654.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 75,
+    "topic": "16.7 OVEN SPARE PARTS",
+    "section": "spare_parts",
+    "images": [
+      "page75_full_3307x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 76,
+    "topic": "Description",
+    "section": "maintenance",
+    "images": [
+      "page76_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 77,
+    "topic": "16.7.1 IDLER GROUP",
+    "section": "maintenance",
+    "images": [
+      "page77_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 79,
+    "topic": "16.7.1.1",
+    "section": "maintenance",
+    "images": [
+      "page79_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 80,
+    "topic": "16.7.1.2 CHAIN LUBRICATION GROUP",
+    "section": "maintenance",
+    "images": [
+      "page80_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 81,
+    "topic": "16.7.2 DRIVE GROUP",
+    "section": "maintenance",
+    "images": [
+      "page81_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 82,
+    "topic": "16.7.2.1 COMPLETE DRIVE SHAFT",
+    "section": "maintenance",
+    "images": [
+      "page82_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 83,
+    "topic": "16.7.2.2 BEARING UNIT (MOTOR SIDE)",
+    "section": "maintenance",
+    "images": [
+      "page83_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 84,
+    "topic": "16.7.2.4 BRUSH GROUP",
+    "section": "maintenance",
+    "images": [
+      "page84_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 86,
+    "topic": "16.7.3 INSPECTION DOOR",
+    "section": "maintenance",
+    "images": [
+      "page86_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 87,
+    "topic": "16.7.4 STEAM REGULATION GROUP",
+    "section": "maintenance",
+    "images": [
+      "page87_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 88,
+    "topic": "16.7.5 AUTOMATIC DAMPER GROUP",
+    "section": "maintenance",
+    "images": [
+      "page88_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 89,
+    "topic": "16.7.6 STONE PLATE GROUP",
+    "section": "maintenance",
+    "images": [
+      "page89_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 90,
+    "topic": "16.7.7 COMBUSTION CHAMBER",
+    "section": "maintenance",
+    "images": [
+      "page90_full_1654x2339.png"
+    ],
+    "image_count": 1
+  },
+  {
+    "page": 91,
+    "topic": "16.7.8 TURBULENCE",
+    "section": "maintenance",
+    "images": [
+      "page91_full_1654x2339.png"
+    ],
+    "image_count": 1
+  }
+]

@@ -53,7 +53,7 @@ class ProcedureState:
 class ConversationManager:
     """Manages conversation history and state"""
 
-    def __init__(self, max_history: int = 20):
+    def __init__(self, max_history: int = 50):
         self.messages: List[ConversationMessage] = []
         self.procedure_state = ProcedureState()
         self.max_history = max_history
@@ -77,7 +77,7 @@ class ConversationManager:
     def get_context(self) -> str:
         """Get formatted conversation context for LLM"""
         context = "Conversation History:\n"
-        for msg in self.messages[-10:]:  # Last 10 messages
+        for msg in self.messages[-30:]:  # Last 30 messages for better context
             role = "User" if msg.role == ConversationRole.USER else "Aria"
             context += f"\n{role}: {msg.content}"
         return context

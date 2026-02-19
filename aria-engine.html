@@ -104,6 +104,259 @@
             position: relative;
         }
 
+        .tab-btn {
+            font-size: 0.85rem;
+        }
+
+        /* Drawings Tab */
+        .drawings-content {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            padding: 12px;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        .drawings-search {
+            display: flex;
+            gap: 8px;
+        }
+
+        .drawings-search-input {
+            flex: 1;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: white;
+            font-size: 0.9rem;
+            outline: none;
+        }
+
+        .drawings-search-input:focus {
+            border-color: #6c5ce7;
+        }
+
+        .drawings-search-btn {
+            background: linear-gradient(135deg, #6c5ce7, #a855f7);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            padding: 10px 18px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+
+        .drawings-filters {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            color: rgba(255,255,255,0.7);
+            padding: 5px 12px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover, .filter-btn.active {
+            background: rgba(108,92,231,0.3);
+            border-color: #6c5ce7;
+            color: white;
+        }
+
+        .drawings-gallery {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 4px;
+        }
+
+        .drawing-card {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .drawing-card-header {
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .drawing-card-title {
+            color: white;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .drawing-card-badge {
+            background: rgba(108,92,231,0.3);
+            color: #a78bfa;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+        }
+
+        .drawing-card-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            padding: 10px;
+        }
+
+        .drawing-thumb {
+            width: 100px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.2s;
+        }
+
+        .drawing-thumb:hover {
+            border-color: #6c5ce7;
+            transform: scale(1.05);
+        }
+
+        .drawings-loading {
+            color: rgba(255,255,255,0.4);
+            text-align: center;
+            padding: 40px;
+        }
+
+        .drawings-empty {
+            color: rgba(255,255,255,0.4);
+            text-align: center;
+            padding: 40px;
+            font-size: 0.9rem;
+        }
+
+        /* Lightbox */
+        .lightbox {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.92);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+
+        .lightbox.hidden {
+            display: none;
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: 16px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: white;
+            font-size: 2rem;
+            cursor: pointer;
+            z-index: 10001;
+        }
+
+        .lightbox-img {
+            max-width: 90vw;
+            max-height: 80vh;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+
+        .lightbox-caption {
+            color: rgba(255,255,255,0.7);
+            margin-top: 12px;
+            font-size: 0.9rem;
+            text-align: center;
+        }
+
+        /* Inline chat images - full-page manual renders */
+        .chat-images-block {
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(74, 158, 255, 0.2);
+        }
+        .chat-images-block .chat-images-title {
+            font-size: 0.85rem;
+            color: #4A9EFF;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        .chat-images-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .chat-image-card {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.15);
+            transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+            background: #fff;
+        }
+        .chat-image-card:hover {
+            transform: scale(1.01);
+            border-color: #4A9EFF;
+            box-shadow: 0 4px 20px rgba(74, 158, 255, 0.3);
+        }
+        .chat-image-card img {
+            width: 100%;
+            height: auto;
+            display: block;
+            background: white;
+        }
+        .chat-image-card .chat-image-label {
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.8);
+            background: rgba(0,0,0,0.7);
+            text-align: center;
+        }
+        .chat-image-card .chat-image-zoom {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .chat-image-card:hover .chat-image-zoom {
+            opacity: 1;
+        }
+
         .tab-btn:hover {
             color: rgba(255, 255, 255, 0.7);
             background: rgba(255, 255, 255, 0.03);
@@ -824,6 +1077,9 @@
             <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">
                 🔧 Smart Diagnostics
             </button>
+            <button class="tab-btn" data-tab="drawings" onclick="switchTab('drawings')">
+                📐 Disegni
+            </button>
         </div>
 
         <!-- ===================== CHAT TAB ===================== -->
@@ -905,6 +1161,41 @@
         </div>
     </div>
 
+        <!-- ===================== DRAWINGS TAB ===================== -->
+        <div class="tab-content" id="drawingsTab">
+            <div class="drawings-content">
+                <!-- Search -->
+                <div class="drawings-search">
+                    <input type="text" id="drawingsSearch" class="drawings-search-input"
+                           placeholder="Cerca: conveyor, burner, spare parts, hydraulic..."
+                           onkeypress="if(event.key==='Enter') searchDrawings()">
+                    <button class="drawings-search-btn" onclick="searchDrawings()">Cerca</button>
+                </div>
+
+                <!-- Category Filters -->
+                <div class="drawings-filters">
+                    <button class="filter-btn active" onclick="filterDrawings('all')">Tutti</button>
+                    <button class="filter-btn" onclick="filterDrawings('spare_parts')">Ricambi</button>
+                    <button class="filter-btn" onclick="filterDrawings('component')">Componenti</button>
+                    <button class="filter-btn" onclick="filterDrawings('maintenance')">Manutenzione</button>
+                    <button class="filter-btn" onclick="filterDrawings('diagram')">Schemi</button>
+                    <button class="filter-btn" onclick="filterDrawings('safety')">Sicurezza</button>
+                </div>
+
+                <!-- Gallery -->
+                <div class="drawings-gallery" id="drawingsGallery">
+                    <div class="drawings-loading">Caricamento disegni tecnici...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lightbox -->
+        <div id="lightbox" class="lightbox hidden" onclick="closeLightbox(event)">
+            <button class="lightbox-close" onclick="closeLightbox()">×</button>
+            <img id="lightboxImg" class="lightbox-img" src="" alt="">
+            <div id="lightboxCaption" class="lightbox-caption"></div>
+        </div>
+
     <!-- Issue Modal -->
     <div id="issueModal" class="modal-overlay hidden">
         <div class="modal-content">
@@ -945,6 +1236,7 @@
 
         // Chat state
         let chatSessionId = generateSessionId();
+        let chatMessages = []; // Full conversation history sent to backend
 
         // Diagnostics state
         let currentStep = 0;
@@ -974,8 +1266,10 @@
             // Focus appropriate input
             if (tabName === 'chat') {
                 document.getElementById('chatInput').focus();
-            } else {
+            } else if (tabName === 'diagnostics') {
                 document.getElementById('alarmInput').focus();
+            } else if (tabName === 'drawings') {
+                document.getElementById('drawingsSearch').focus();
             }
         }
 
@@ -996,8 +1290,9 @@
             sendBtn.disabled = true;
             input.value = '';
 
-            // Add user message
+            // Add user message to UI and history
             addChatMessage('user', message);
+            chatMessages.push({ role: 'user', content: message });
 
             // Add typing indicator
             const typingId = addTypingIndicator();
@@ -1009,7 +1304,8 @@
                     body: JSON.stringify({
                         messages: [{ role: 'user', content: message }],
                         model: 'gpt-oss:120b-cloud',
-                        stream: false
+                        stream: false,
+                        session_id: chatSessionId
                     })
                 });
 
@@ -1019,6 +1315,7 @@
                     const data = await response.json();
                     const content = data.choices?.[0]?.message?.content || 'Errore nella risposta';
                     addChatMessage('assistant', content);
+                    chatMessages.push({ role: 'assistant', content: content });
                 } else {
                     addChatMessage('assistant', 'Errore di connessione al server.');
                 }
@@ -1047,9 +1344,43 @@
         }
 
         function formatChatMessage(content) {
-            return content
+            // Extract image blocks [IMG:url|topic|page]
+            const imgRegex = /\[IMG:(\/v1\/images\/file\/[^\]|]+)\|([^\]|]*)\|(\d+)\]/g;
+            const images = [];
+            let match;
+            while ((match = imgRegex.exec(content)) !== null) {
+                images.push({ url: match[1], topic: match[2], page: match[3] });
+            }
+            
+            // Remove image markers and the "📐 Disegni tecnici dal manuale:" header from text
+            let textContent = content
+                .replace(/\n*📐\s*\*\*Disegni tecnici dal manuale:\*\*\n*/g, '')
+                .replace(/\[IMG:[^\]]+\]\n?/g, '')
+                .trim();
+            
+            // Format text (bold, line breaks)
+            let html = textContent
                 .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
                 .replace(/\n/g, '<br>');
+            
+            // Append inline images if found
+            if (images.length > 0) {
+                html += '<div class="chat-images-block">';
+                html += '<div class="chat-images-title">📐 Pagine dal manuale di manutenzione:</div>';
+                html += '<div class="chat-images-grid">';
+                images.forEach(img => {
+                    const fullUrl = API_BASE + img.url;
+                    const caption = `${img.topic} (Pagina ${img.page})`;
+                    html += `<div class="chat-image-card" onclick="openLightbox('${fullUrl}', '${caption.replace(/'/g, "\\'")}')">`;
+                    html += `<button class="chat-image-zoom" title="Ingrandisci">🔍</button>`;
+                    html += `<img src="${fullUrl}" alt="${img.topic}" loading="lazy">`;
+                    html += `<div class="chat-image-label">📄 ${img.topic} — Pagina ${img.page}</div>`;
+                    html += `</div>`;
+                });
+                html += '</div></div>';
+            }
+            
+            return html;
         }
 
         function addTypingIndicator() {
@@ -1317,14 +1648,175 @@
 
         // Close modal on Escape key
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !document.getElementById('issueModal').classList.contains('hidden')) {
-                closeIssueModal();
+            if (e.key === 'Escape') {
+                if (!document.getElementById('lightbox').classList.contains('hidden')) {
+                    closeLightbox();
+                } else if (!document.getElementById('issueModal').classList.contains('hidden')) {
+                    closeIssueModal();
+                }
             }
         });
+
+        // ===================== DRAWINGS FUNCTIONS =====================
+        let allDrawingsData = [];
+        let currentFilter = 'all';
+        const API_IMAGES = `${API_BASE}/v1/images`;
+
+        async function loadAllDrawings() {
+            try {
+                const response = await fetch(`${API_IMAGES}/pages`);
+                if (!response.ok) throw new Error('Failed to load');
+                const data = await response.json();
+                
+                allDrawingsData = [];
+                for (const [section, pages] of Object.entries(data.sections)) {
+                    for (const page of pages) {
+                        allDrawingsData.push({
+                            page: page.page,
+                            topic: page.topic,
+                            section: section,
+                            image_count: page.image_count,
+                        });
+                    }
+                }
+                // Sort by page number
+                allDrawingsData.sort((a, b) => a.page - b.page);
+                renderDrawings(allDrawingsData);
+            } catch (error) {
+                document.getElementById('drawingsGallery').innerHTML = 
+                    '<div class="drawings-empty">Errore nel caricamento dei disegni</div>';
+            }
+        }
+
+        function renderDrawings(entries) {
+            const gallery = document.getElementById('drawingsGallery');
+            
+            if (entries.length === 0) {
+                gallery.innerHTML = '<div class="drawings-empty">Nessun disegno trovato per questa ricerca</div>';
+                return;
+            }
+
+            let html = '';
+            for (const entry of entries) {
+                const sectionLabels = {
+                    'spare_parts': 'Ricambi',
+                    'component': 'Componente',
+                    'maintenance': 'Manutenzione',
+                    'diagram': 'Schema',
+                    'safety': 'Sicurezza',
+                    'general': 'Generale'
+                };
+                const badge = sectionLabels[entry.section] || entry.section;
+                
+                html += `
+                    <div class="drawing-card" data-section="${entry.section}">
+                        <div class="drawing-card-header">
+                            <div class="drawing-card-title">Pag. ${entry.page} - ${entry.topic || 'Senza titolo'}</div>
+                            <span class="drawing-card-badge">${badge}</span>
+                        </div>
+                        <div class="drawing-card-images" id="pageImages_${entry.page}">
+                            <div class="drawings-loading" style="padding: 10px; font-size: 0.8rem;">Caricamento...</div>
+                        </div>
+                    </div>
+                `;
+            }
+            gallery.innerHTML = html;
+
+            // Load images for each page
+            for (const entry of entries) {
+                loadPageImages(entry.page);
+            }
+        }
+
+        async function loadPageImages(pageNum) {
+            try {
+                const response = await fetch(`${API_IMAGES}/page/${pageNum}`);
+                if (!response.ok) return;
+                const data = await response.json();
+                
+                const container = document.getElementById(`pageImages_${pageNum}`);
+                if (!container) return;
+
+                let html = '';
+                for (const img of data.images) {
+                    const fullUrl = `${API_BASE}${img.url}`;
+                    html += `<img class="drawing-thumb" src="${fullUrl}" 
+                                  alt="Page ${pageNum}" 
+                                  loading="lazy"
+                                  onclick="openLightbox('${fullUrl}', 'Pagina ${pageNum} - ${data.topic || ''}')"
+                                  onerror="this.style.display='none'">`;
+                }
+                container.innerHTML = html || '<span style="color:rgba(255,255,255,0.3);font-size:0.8rem">Nessuna immagine</span>';
+            } catch (error) {
+                // Silent fail
+            }
+        }
+
+        async function searchDrawings() {
+            const query = document.getElementById('drawingsSearch').value.trim();
+            if (!query) {
+                renderDrawings(allDrawingsData);
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_IMAGES}/search?q=${encodeURIComponent(query)}&limit=20`);
+                if (!response.ok) throw new Error('Search failed');
+                const data = await response.json();
+
+                const entries = data.results.map(r => ({
+                    page: r.page,
+                    topic: r.topic,
+                    section: r.section,
+                    image_count: r.images.length,
+                }));
+                renderDrawings(entries);
+            } catch (error) {
+                document.getElementById('drawingsGallery').innerHTML = 
+                    '<div class="drawings-empty">Errore nella ricerca</div>';
+            }
+        }
+
+        function filterDrawings(section) {
+            currentFilter = section;
+            // Update filter buttons
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.textContent.trim() === {
+                    'all': 'Tutti',
+                    'spare_parts': 'Ricambi',
+                    'component': 'Componenti',
+                    'maintenance': 'Manutenzione',
+                    'diagram': 'Schemi',
+                    'safety': 'Sicurezza'
+                }[section]);
+            });
+
+            if (section === 'all') {
+                renderDrawings(allDrawingsData);
+            } else {
+                const filtered = allDrawingsData.filter(e => e.section === section);
+                renderDrawings(filtered);
+            }
+        }
+
+        function openLightbox(imgUrl, caption) {
+            document.getElementById('lightboxImg').src = imgUrl;
+            document.getElementById('lightboxCaption').textContent = caption;
+            document.getElementById('lightbox').classList.remove('hidden');
+        }
+
+        function closeLightbox(event) {
+            if (event && event.target !== document.getElementById('lightbox') && event.target !== document.querySelector('.lightbox-close')) {
+                return;
+            }
+            document.getElementById('lightbox').classList.add('hidden');
+            document.getElementById('lightboxImg').src = '';
+        }
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('chatInput').focus();
+            loadAllDrawings();
         });
     </script>
 </body>

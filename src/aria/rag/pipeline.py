@@ -120,18 +120,18 @@ class RAGPipeline:
             logger.info("Created default OllamaEmbedder")
         return self._embedder
 
-    def _format_history(self, messages: list, max_messages: int = 8) -> str:
+    def _format_history(self, messages: list, max_messages: int = 30) -> str:
         """Format message history for the prompt, preserving structure.
 
         Args:
             messages: List of ChatMessage objects.
-            max_messages: Maximum number of messages to include (prevents context overflow).
+            max_messages: Maximum number of messages to include (increased for better context).
 
         Returns:
             Formatted history string with preserved structure.
         """
-        # Take only recent messages to avoid token overflow
-        recent_messages = messages[-max_messages:-1]  # Exclude last (current question)
+        # Take recent messages (exclude last which is the current question)
+        recent_messages = messages[-max_messages:-1]
         
         if not recent_messages:
             return "No previous conversation history."
@@ -142,9 +142,9 @@ class RAGPipeline:
             # Preserve line breaks for readability
             content = msg.content.strip()
             
-            # Limit length to prevent excessive context
-            if len(content) > 500:
-                content = content[:500] + "...[truncated]"
+            # Increased limit for better context retention
+            if len(content) > 2000:
+                content = content[:2000] + "...[truncated]"
             
             history_lines.append(f"{role}: {content}")
         
