@@ -7,7 +7,7 @@ for i in range(5):
     sid = f'consistency_{i}_{int(time.time())}'
     payload = {
         'messages': [{'role': 'user', 'content': 'Ho un allarme F3046'}],
-        'model': 'gpt-oss:120b-cloud',
+        'model': 'qwen3-vl:235b-cloud',
         'stream': False,
         'session_id': sid
     }

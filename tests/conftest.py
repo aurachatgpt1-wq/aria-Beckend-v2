@@ -52,6 +52,6 @@ def mock_vector_store(mocker):
 def mock_ollama_response():
     """Mock Ollama API response."""
     return {
-        "model": "gpt-oss:20b-cloud",
+        "model": "qwen3-vl:235b-cloud",
         "response": "This is a test response about turbine maintenance.",
     }

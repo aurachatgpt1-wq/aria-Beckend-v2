@@ -36,7 +36,7 @@ for i in range(5):
     async def run_stream():
         global full_response
         full_response = ""
-        async for chunk_str in pipeline.astream_openai_format(messages, "gpt-oss:120b-cloud"):
+        async for chunk_str in pipeline.astream_openai_format(messages, "qwen3-vl:235b-cloud"):
             if "[DONE]" in chunk_str:
                 break
             try:
