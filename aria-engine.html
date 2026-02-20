@@ -499,36 +499,63 @@
             color: rgba(255, 255, 255, 0.6);
         }
 
-        /* Thinking block — always visible */
+        /* Thinking block — ChatGPT style: open while streaming, collapses when done */
         .thinking-block {
-            margin-bottom: 12px;
-            border-left: 2px solid rgba(139, 92, 246, 0.5);
-            padding-left: 14px;
+            margin-bottom: 10px;
         }
         .thinking-header {
             display: flex;
             align-items: center;
             gap: 8px;
-            margin-bottom: 6px;
             font-size: 11px;
             font-weight: 600;
             color: #a78bfa;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.3px;
+            cursor: pointer;
+            user-select: none;
+            padding: 4px 0;
+        }
+        .thinking-header .arrow {
+            font-size: 10px;
+            transition: transform 0.2s;
+            color: #a78bfa;
+            opacity: 0.6;
+        }
+        .thinking-header .arrow.open {
+            transform: rotate(90deg);
         }
         .thinking-header .timer {
             font-weight: 400;
-            opacity: 0.6;
+            opacity: 0.5;
             font-family: 'JetBrains Mono', monospace;
             font-size: 10px;
+            margin-left: auto;
         }
         .thinking-text {
+            overflow: hidden;
+            transition: max-height 0.35s ease, opacity 0.25s ease, padding 0.3s ease;
             font-size: 12px;
             line-height: 1.6;
             color: rgba(167, 139, 250, 0.55);
             font-family: 'JetBrains Mono', monospace;
             white-space: pre-wrap;
             word-break: break-word;
+            border-left: 2px solid rgba(139, 92, 246, 0.35);
+            padding-left: 12px;
+            margin-top: 6px;
+        }
+        .thinking-text.open {
+            max-height: 2000px;
+            opacity: 1;
+            padding-top: 0;
+            padding-bottom: 4px;
+        }
+        .thinking-text.collapsed {
+            max-height: 0;
+            opacity: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            margin-top: 0;
         }
         .thinking-spinner {
             display: inline-block;
@@ -544,7 +571,7 @@
         .thinking-separator {
             height: 1px;
             background: rgba(255,255,255,0.06);
-            margin: 12px 0;
+            margin: 10px 0;
         }
 
         .typing-indicator {
@@ -1472,15 +1499,17 @@
                                         answerContent = fullContent.substring(closeIdx + 8).trim();
                                     }
 
-                                    // Render — thinking always visible
+                                    // Render — ChatGPT style: open while thinking, collapse when done
                                     let html = '';
                                     if (thinkContent || inThink) {
                                         const elapsed = thinkStartTime ? ((Date.now() - thinkStartTime) / 1000).toFixed(1) : '...';
                                         const spinner = inThink ? '<span class="thinking-spinner"></span> ' : '';
                                         const statusLabel = inThink ? 'Ragionamento in corso...' : 'Ragionamento completato';
+                                        const arrowClass = inThink ? 'arrow open' : 'arrow';
+                                        const textClass = inThink ? 'thinking-text open' : 'thinking-text collapsed';
                                         html += `<div class="thinking-block">`;
-                                        html += `<div class="thinking-header">${spinner}<span>${statusLabel}</span><span class="timer">${elapsed}s</span></div>`;
-                                        html += `<div class="thinking-text">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div></div>`;
+                                        html += `<div class="thinking-header" onclick="toggleThinking(this)"><span class="${arrowClass}">&#9656;</span>${spinner}<span>${statusLabel}</span><span class="timer">${elapsed}s</span></div>`;
+                                        html += `<div class="${textClass}">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div></div>`;
                                     }
                                     if (thinkDone && answerContent) {
                                         html += `<div class="thinking-separator"></div>`;
@@ -1496,14 +1525,14 @@
                         }
                     }
 
-                    // Final render
+                    // Final render — collapsed (ChatGPT style)
                     const finalAnswer = thinkDone ? answerContent : fullContent.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
                     let finalHtml = '';
                     if (thinkContent) {
                         const elapsed = thinkStartTime ? ((Date.now() - thinkStartTime) / 1000).toFixed(1) : '';
                         finalHtml += `<div class="thinking-block">`;
-                        finalHtml += `<div class="thinking-header"><span>Ragionamento completato</span><span class="timer">${elapsed}s</span></div>`;
-                        finalHtml += `<div class="thinking-text">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div></div>`;
+                        finalHtml += `<div class="thinking-header" onclick="toggleThinking(this)"><span class="arrow">&#9656;</span><span>Ragionamento completato</span><span class="timer">${elapsed}s</span></div>`;
+                        finalHtml += `<div class="thinking-text collapsed">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div></div>`;
                         finalHtml += `<div class="thinking-separator"></div>`;
                     }
                     finalHtml += formatChatMessage(finalAnswer);
@@ -1520,6 +1549,20 @@
 
             sendBtn.disabled = false;
             input.focus();
+        }
+
+        function toggleThinking(headerEl) {
+            const arrow = headerEl.querySelector('.arrow');
+            const textEl = headerEl.nextElementSibling;
+            if (textEl.classList.contains('collapsed')) {
+                textEl.classList.remove('collapsed');
+                textEl.classList.add('open');
+                arrow.classList.add('open');
+            } else {
+                textEl.classList.remove('open');
+                textEl.classList.add('collapsed');
+                arrow.classList.remove('open');
+            }
         }
 
         function addChatMessage(role, content) {
