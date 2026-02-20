@@ -12,8 +12,6 @@ from langchain_ollama import ChatOllama
 
 from aria.core.config import settings
 from aria.rag.prompts import RAG_SYSTEM_TEMPLATE
-from aria.rag.alarm_categories import classify_alarm, format_alarm_info
-from aria.rag.hmi_map import format_hmi_info
 
 if TYPE_CHECKING:
     from aria.embedding.base import BaseEmbedder
@@ -192,21 +190,26 @@ class RAGPipeline:
 
         If not provided, defaults are created from settings.
         """
-        # LLM configuration
-        self.llm = ChatOllama(
-            model=settings.OLLAMA_MODEL,
-            base_url=settings.OLLAMA_HOST,
-            temperature=settings.TEMPERATURE,
-            client_kwargs=(
-                {
-                    "headers": {
-                        "Authorization": f"Bearer {settings.OLLAMA_CLOUD_API_KEY.get_secret_value()}"
-                    }
+        # LLM configuration — disable thinking mode for Qwen3 models
+        llm_kwargs = {
+            "model": settings.OLLAMA_MODEL,
+            "base_url": settings.OLLAMA_HOST,
+            "temperature": settings.TEMPERATURE,
+        }
+        
+        # Add cloud auth if configured
+        if settings.OLLAMA_CLOUD_API_KEY.get_secret_value():
+            llm_kwargs["client_kwargs"] = {
+                "headers": {
+                    "Authorization": f"Bearer {settings.OLLAMA_CLOUD_API_KEY.get_secret_value()}"
                 }
-                if settings.OLLAMA_CLOUD_API_KEY.get_secret_value()
-                else {}
-            ),
-        )
+            }
+        
+        # Qwen3: disable thinking mode to avoid internal reasoning that ignores context
+        if "qwen3" in settings.OLLAMA_MODEL.lower():
+            llm_kwargs["extra_body"] = {"options": {"num_predict": 4096}}
+        
+        self.llm = ChatOllama(**llm_kwargs)
 
         self.prompt = ChatPromptTemplate.from_template(RAG_SYSTEM_TEMPLATE)
 
@@ -563,20 +566,7 @@ class RAGPipeline:
         # 4. Create dynamic chain
         chain = self.prompt | self.llm | StrOutputParser()
 
-        # 5. Build alarm category and HMI info
-        alarm_code = _extract_alarm_code(last_message)
-        # Also check conversation state for alarm code if not in current message
-        if not alarm_code and "ACTIVE ALARM:" in conversation_state:
-            import re as _re
-            _m = _re.search(r'ACTIVE ALARM:\s*(F\d+)', conversation_state)
-            if _m:
-                alarm_code = _m.group(1)
-        
-        alarm_info = format_alarm_info(alarm_code) if alarm_code else ""
-        zone = _get_alarm_zone(alarm_code) if alarm_code else None
-        hmi_info = format_hmi_info(alarm_code, zone)
-        
-        # Default conversation state if not provided
+        # 5. Default conversation state if not provided
         if not conversation_state:
             conversation_state = "STATE: New conversation. No alarm identified yet."
 
@@ -588,8 +578,6 @@ class RAGPipeline:
                 "history": history_str,
                 "language": detected_language,
                 "conversation_state": conversation_state,
-                "alarm_info": alarm_info,
-                "hmi_info": hmi_info,
             }
         ):
             data = {

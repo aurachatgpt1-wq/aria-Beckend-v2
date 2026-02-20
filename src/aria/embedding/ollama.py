@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 EMBEDDING_DIMENSIONS: dict[str, int] = {
     "nomic-embed-text": 768,
     "mxbai-embed-large": 1024,
+    "bge-m3": 1024,
     "all-minilm": 384,
     "snowflake-arctic-embed": 1024,
 }

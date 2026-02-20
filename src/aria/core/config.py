@@ -19,8 +19,8 @@ class Settings(BaseSettings):
 
     # --- Ollama Settings ---
     OLLAMA_HOST: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "gpt-oss:120b-cloud"
-    OLLAMA_EMBEDDING_MODEL: str = "mxbai-embed-large:latest"
+    OLLAMA_MODEL: str = "qwen3-vl:235b-cloud"
+    OLLAMA_EMBEDDING_MODEL: str = "bge-m3:latest"
     # If using Ollama Cloud or custom auth - use SecretStr to prevent logging
     OLLAMA_CLOUD_API_KEY: SecretStr = SecretStr("")
 

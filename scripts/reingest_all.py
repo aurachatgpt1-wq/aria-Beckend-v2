@@ -32,9 +32,9 @@ from aria.ingestion.loaders.base import RawDocument
 # ─── CONFIG ──────────────────────────────────────────────────────────────────
 
 MIN_CHUNK_SIZE = 80       # Discard chunks smaller than this (garbage filter)
-CHUNK_SIZE = 800          # Good balance of context vs embedding window
-CHUNK_OVERLAP = 200       # Overlap to avoid losing context at boundaries
-BATCH_SIZE = 10           # Smaller batches to avoid exceeding embedding context
+CHUNK_SIZE = 1500         # Larger chunks for bge-m3 (8192 token context)
+CHUNK_OVERLAP = 300       # Overlap to avoid losing context at boundaries
+BATCH_SIZE = 20           # bge-m3 handles larger batches
 
 DATA_DIR = Path(os.path.dirname(__file__)) / '..' / 'data'
 
@@ -490,7 +490,7 @@ def main():
     
     # Re-number chunk IDs and filter empty/problematic chunks
     filtered_chunks = []
-    MAX_EMBED_LENGTH = 900  # Max chars for mxbai-embed-large (512 token context)
+    MAX_EMBED_LENGTH = 4000  # Max chars for bge-m3 (8192 token context)
     
     for chunk in all_chunks:
         content = chunk.content.strip()
