@@ -688,16 +688,48 @@
                     body: JSON.stringify({
                         messages: [{ role: 'user', content: message }],
                         model: 'qwen3-vl:235b-cloud',
-                        stream: false
+                        stream: true
                     })
                 });
 
                 removeTypingIndicator(typingId);
 
                 if (response.ok) {
-                    const data = await response.json();
-                    const content = data.choices?.[0]?.message?.content || 'Errore nella risposta';
-                    addMessage('assistant', content);
+                    // Stream response
+                    const messagesArea = document.getElementById('messagesArea');
+                    const messageDiv = document.createElement('div');
+                    messageDiv.className = 'message assistant';
+                    messageDiv.innerHTML = '<div class="message-label">Aria</div><span class="streaming-content"></span>';
+                    messagesArea.appendChild(messageDiv);
+                    const contentSpan = messageDiv.querySelector('.streaming-content');
+                    let fullContent = '';
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop();
+                        for (const line of lines) {
+                            const trimmed = line.trim();
+                            if (!trimmed || !trimmed.startsWith('data: ')) continue;
+                            const payload = trimmed.slice(6);
+                            if (payload === '[DONE]') continue;
+                            try {
+                                const chunk = JSON.parse(payload);
+                                const delta = chunk.choices?.[0]?.delta?.content || '';
+                                if (delta) {
+                                    fullContent += delta;
+                                    contentSpan.innerHTML = formatMessage(fullContent);
+                                    messagesArea.scrollTop = messagesArea.scrollHeight;
+                                }
+                            } catch (_) {}
+                        }
+                    }
+                    messageDiv.innerHTML = '<div class="message-label">Aria</div>' + formatMessage(fullContent);
+                    messagesArea.scrollTop = messagesArea.scrollHeight;
                 } else {
                     addMessage('assistant', 'Errore di connessione al server.');
                 }

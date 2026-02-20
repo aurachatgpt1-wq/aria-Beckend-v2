@@ -1304,7 +1304,7 @@
                     body: JSON.stringify({
                         messages: [{ role: 'user', content: message }],
                         model: 'qwen3-vl:235b-cloud',
-                        stream: false,
+                        stream: true,
                         session_id: chatSessionId
                     })
                 });
@@ -1312,10 +1312,48 @@
                 removeTypingIndicator(typingId);
 
                 if (response.ok) {
-                    const data = await response.json();
-                    const content = data.choices?.[0]?.message?.content || 'Errore nella risposta';
-                    addChatMessage('assistant', content);
-                    chatMessages.push({ role: 'assistant', content: content });
+                    // Stream response — show text as it arrives
+                    const messagesArea = document.getElementById('messagesArea');
+                    const messageDiv = document.createElement('div');
+                    messageDiv.className = 'message assistant';
+                    messageDiv.innerHTML = '<div class="message-label">Aria</div><span class="streaming-content"></span>';
+                    messagesArea.appendChild(messageDiv);
+                    const contentSpan = messageDiv.querySelector('.streaming-content');
+
+                    let fullContent = '';
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
+
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop(); // keep incomplete line
+
+                        for (const line of lines) {
+                            const trimmed = line.trim();
+                            if (!trimmed || !trimmed.startsWith('data: ')) continue;
+                            const payload = trimmed.slice(6);
+                            if (payload === '[DONE]') continue;
+                            try {
+                                const chunk = JSON.parse(payload);
+                                const delta = chunk.choices?.[0]?.delta?.content || '';
+                                if (delta) {
+                                    fullContent += delta;
+                                    contentSpan.innerHTML = formatChatMessage(fullContent);
+                                    messagesArea.scrollTop = messagesArea.scrollHeight;
+                                }
+                            } catch (_) {}
+                        }
+                    }
+
+                    // Final render with full formatting
+                    messageDiv.innerHTML = '<div class="message-label">Aria</div>' + formatChatMessage(fullContent);
+                    messagesArea.scrollTop = messagesArea.scrollHeight;
+                    chatMessages.push({ role: 'assistant', content: fullContent });
                 } else {
                     addChatMessage('assistant', 'Errore di connessione al server.');
                 }

@@ -1,5 +1,6 @@
 """RAG pipeline for query processing and response generation."""
 
+import asyncio
 import json
 import logging
 import re
@@ -207,7 +208,7 @@ class RAGPipeline:
         
         # Qwen3: disable thinking mode to avoid internal reasoning that ignores context
         if "qwen3" in settings.OLLAMA_MODEL.lower():
-            llm_kwargs["extra_body"] = {"options": {"num_predict": 4096}}
+            llm_kwargs["extra_body"] = {"options": {"num_predict": 2048}}
         
         self.llm = ChatOllama(**llm_kwargs)
 
@@ -364,55 +365,86 @@ class RAGPipeline:
                     results.append(r)
                     seen_ids.add(r.id)
             
-            # 2. CONTEXTUAL: Search for procedural HOW-TO knowledge
+            # 2. PARALLEL embeddings: contextual + zone + semantic at once
             type_query = _get_alarm_type_query(query, alarm_code)
-            if type_query and len(results) < total_budget:
-                try:
-                    type_embedding = await self.embedder.aembed_text(type_query)
-                    type_results = self.vector_store.search_mmr(
-                        query_embedding=type_embedding,
-                        k=4,
-                        fetch_k=30,
-                        lambda_mult=0.85,
-                    )
-                    for r in type_results:
-                        if r.id not in seen_ids and len(results) < total_budget:
-                            results.append(r)
-                            seen_ids.add(r.id)
-                    logger.info(f"Contextual search for '{type_query[:50]}' added {len(results) - len(keyword_results)} results")
-                except Exception as e:
-                    logger.warning(f"Contextual embedding failed: {e}")
-            
-            # 3. ZONE: Search for zone-specific info
             zone = _get_alarm_zone(alarm_code)
-            if zone and len(results) < total_budget:
-                try:
-                    zone_embedding = await self.embedder.aembed_text(f"{zone} procedure diagnostica")
-                    zone_results = self.vector_store.search_mmr(
-                        query_embedding=zone_embedding,
-                        k=3,
-                        fetch_k=20,
-                        lambda_mult=0.8,
-                    )
-                    for r in zone_results:
-                        if r.id not in seen_ids and len(results) < total_budget:
-                            results.append(r)
-                            seen_ids.add(r.id)
-                except Exception as e:
-                    logger.warning(f"Zone embedding failed: {e}")
-        
-        # 4. SEMANTIC: Fill remaining budget with semantic search
-        if len(results) < total_budget:
-            remaining = total_budget - len(results)
-            try:
-                query_embedding = await self.embedder.aembed_text(query)
+            
+            embed_tasks = []
+            embed_labels = []
+            
+            # Always embed the user query (needed for semantic)
+            embed_tasks.append(self.embedder.aembed_text(query))
+            embed_labels.append('semantic')
+            
+            if type_query:
+                embed_tasks.append(self.embedder.aembed_text(type_query))
+                embed_labels.append('type')
+            
+            if zone:
+                embed_tasks.append(self.embedder.aembed_text(f"{zone} procedure diagnostica"))
+                embed_labels.append('zone')
+            
+            # Run all embeddings in parallel
+            embeddings = await asyncio.gather(*embed_tasks, return_exceptions=True)
+            embed_map = {}
+            for label, emb in zip(embed_labels, embeddings):
+                if not isinstance(emb, Exception):
+                    embed_map[label] = emb
+                else:
+                    logger.warning(f"{label} embedding failed: {emb}")
+            
+            # Use contextual results
+            if 'type' in embed_map and len(results) < total_budget:
+                type_results = self.vector_store.search_mmr(
+                    query_embedding=embed_map['type'],
+                    k=4,
+                    fetch_k=30,
+                    lambda_mult=0.85,
+                )
+                added = 0
+                for r in type_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+                        added += 1
+                logger.info(f"Contextual search added {added} results")
+            
+            # Use zone results
+            if 'zone' in embed_map and len(results) < total_budget:
+                zone_results = self.vector_store.search_mmr(
+                    query_embedding=embed_map['zone'],
+                    k=3,
+                    fetch_k=20,
+                    lambda_mult=0.8,
+                )
+                for r in zone_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+            
+            # Use semantic results
+            if 'semantic' in embed_map and len(results) < total_budget:
+                remaining = total_budget - len(results)
                 semantic_results = self.vector_store.search_mmr(
-                    query_embedding=query_embedding,
+                    query_embedding=embed_map['semantic'],
                     k=remaining + 5,
                     fetch_k=settings.RETRIEVAL_FETCH_K,
                     lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
                 )
-                
+                for r in semantic_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+        else:
+            # No alarm code — just semantic search
+            try:
+                query_embedding = await self.embedder.aembed_text(query)
+                semantic_results = self.vector_store.search_mmr(
+                    query_embedding=query_embedding,
+                    k=total_budget + 5,
+                    fetch_k=settings.RETRIEVAL_FETCH_K,
+                    lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
+                )
                 for r in semantic_results:
                     if r.id not in seen_ids and len(results) < total_budget:
                         results.append(r)
