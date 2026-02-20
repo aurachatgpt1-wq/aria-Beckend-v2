@@ -54,6 +54,120 @@ def _extract_alarm_code(query: str) -> str | None:
     return None
 
 
+def _get_alarm_zone(alarm_code: str) -> str | None:
+    """Get the machine zone from the alarm code range.
+    
+    Alarm code ranges:
+    - F0xx: General / Emergency / Safety
+    - F10xx: Enfornador (loader)
+    - F11xx: Enfornador belts/communication
+    - F20xx: Forno (oven) - safety/e-stop/communication
+    - F21xx: Forno - burners/temperature
+    - F22xx-F29xx: Forno - chains/lubrication/sensors
+    - F30xx: Desenfornador (unloader)
+    - F31xx: Desenfornador communication
+    - F50xx: General motors
+    """
+    if not alarm_code:
+        return None
+    
+    # Extract numeric part
+    num_match = re.search(r'F(\d+)', alarm_code, re.IGNORECASE)
+    if not num_match:
+        return None
+    
+    num = int(num_match.group(1))
+    
+    if num < 100:
+        return "general safety emergency"
+    elif num < 1100:
+        return "enfornador"
+    elif num < 1200:
+        return "enfornador belts communication"
+    elif num < 2100:
+        return "forno oven safety"
+    elif num < 2200:
+        return "forno oven burner temperature"
+    elif num < 3000:
+        return "forno oven chains lubrication sensors"
+    elif num < 3100:
+        return "desenfornador unloader"
+    elif num < 3200:
+        return "desenfornador communication"
+    elif num >= 5000:
+        return "general motors"
+    return None
+
+
+def _get_alarm_type_query(query: str, alarm_code: str | None) -> str | None:
+    """Generate a contextual query based on alarm type keywords.
+    
+    This helps retrieve HOW-TO procedural documents for the type of alarm.
+    """
+    query_lower = query.lower()
+    
+    # Map keywords/patterns to procedural search queries
+    type_queries = {
+        "torque": "come controllare motore coppia ostruzione meccanica inverter",
+        "torqu": "come controllare motore coppia ostruzione meccanica inverter",
+        "coppia": "come controllare motore coppia ostruzione meccanica inverter",
+        "overload": "come controllare motore coppia ostruzione meccanica inverter",
+        "sovraccarico": "come controllare motore coppia ostruzione meccanica inverter",
+        "temperatur": "come controllare temperatura termocoppia bruciatore sovratemperatura",
+        "sobretemperatura": "come controllare temperatura termocoppia bruciatore sovratemperatura",
+        "queimador": "come controllare bruciatore accensione gas fiamma ventilatore",
+        "burner": "come controllare bruciatore accensione gas fiamma ventilatore",
+        "bruciatore": "come controllare bruciatore accensione gas fiamma ventilatore",
+        "comunicação": "come controllare comunicazione PROFINET inverter cablaggio ethernet",
+        "communication": "come controllare comunicazione PROFINET inverter cablaggio ethernet",
+        "comunicazione": "come controllare comunicazione PROFINET inverter cablaggio ethernet",
+        "profinet": "come controllare comunicazione PROFINET inverter cablaggio ethernet",
+        "io-link": "come controllare comunicazione PROFINET inverter cablaggio ethernet",
+        "e-stop": "come controllare pulsante emergenza e-stop rilascio contatto",
+        "emergência": "come controllare pulsante emergenza e-stop rilascio contatto",
+        "emergenza": "come controllare pulsante emergenza e-stop rilascio contatto",
+        "paragem": "come controllare pulsante emergenza e-stop rilascio contatto",
+        "porta": "come controllare porta interblocco sensore sicurezza",
+        "door": "come controllare porta interblocco sensore sicurezza",
+        "posição": "come controllare posizione timeout sensore finecorsa encoder",
+        "position": "come controllare posizione timeout sensore finecorsa encoder",
+        "timeout": "come controllare posizione timeout sensore finecorsa encoder",
+        "tempo limite": "come controllare posizione timeout sensore finecorsa encoder",
+        "corrente": "come controllare catena tensione lubrificazione pressione",
+        "cadeia": "come controllare catena tensione lubrificazione pressione",
+        "catena": "come controllare catena tensione lubrificazione pressione",
+        "chain": "come controllare catena tensione lubrificazione pressione",
+        "disjuntor": "come controllare interruttore disjuntor scattato sovracorrente cortocircuito",
+        "circuit breaker": "come controllare interruttore disjuntor scattato sovracorrente cortocircuito",
+        "interruttore": "come controllare interruttore disjuntor scattato sovracorrente cortocircuito",
+        "limit switch": "come controllare posizione finecorsa sensore limite",
+        "limit": "come controllare posizione finecorsa sensore limite",
+        "limite": "come controllare posizione finecorsa sensore limite",
+    }
+    
+    for keyword, type_query in type_queries.items():
+        if keyword in query_lower:
+            return type_query
+    
+    # If alarm code but no keyword match, try based on alarm range
+    if alarm_code:
+        num_match = re.search(r'F(\d+)', alarm_code, re.IGNORECASE)
+        if num_match:
+            num = int(num_match.group(1))
+            # F*046, F*047, F*048, etc. (torque alarms typically end in 46-54)
+            last_digits = num % 100
+            if 44 <= last_digits <= 54:
+                return "come controllare motore coppia ostruzione meccanica inverter"
+            elif last_digits in (1, 2, 3, 4, 5, 6):
+                return "come controllare pulsante emergenza e-stop rilascio contatto sicurezza"
+            elif 11 <= last_digits <= 16:
+                return "come controllare pulsante emergenza e-stop porta sensore sicurezza"
+            elif 21 <= last_digits <= 31:
+                return "come controllare comunicazione PROFINET inverter cablaggio ethernet"
+    
+    return None
+
+
 class RAGPipeline:
     """RAG pipeline for retrieval-augmented generation.
 
@@ -151,12 +265,12 @@ class RAGPipeline:
         return "\n\n".join(history_lines)
 
     async def aretrieve(self, query: str, k: int | None = None) -> list:
-        """Retrieve relevant documents for a query.
+        """Retrieve relevant documents using multi-query strategy.
         
-        Uses hybrid search:
-        1. If query contains an alarm code (e.g., F3046), first search by keyword
-        2. Then add semantic search results
-        3. Prioritize keyword matches (they contain the exact alarm code)
+        Uses three-layer retrieval for maximum context:
+        1. KEYWORD: Exact alarm code match (highest priority)
+        2. CONTEXTUAL: Zone/type-specific procedural knowledge  
+        3. SEMANTIC: General semantic search for remaining context
 
         Args:
             query: The search query.
@@ -166,41 +280,75 @@ class RAGPipeline:
             List of SearchResult objects.
         """
         k = k or settings.RETRIEVAL_K
+        # Allow more total results for multi-query (up to 12)
+        total_budget = min(k + 4, 12)
         results = []
         seen_ids = set()
         
-        # 1. Check for alarm code and do keyword search first
+        # 1. KEYWORD: Exact alarm code match (priority 1)
         alarm_code = _extract_alarm_code(query)
         if alarm_code:
-            logger.info(f"Detected alarm code: {alarm_code} - using keyword search first")
+            logger.info(f"Detected alarm code: {alarm_code} - multi-query retrieval")
             keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
             for r in keyword_results:
                 if r.id not in seen_ids:
                     results.append(r)
                     seen_ids.add(r.id)
+            
+            # 2. CONTEXTUAL: Search for procedural HOW-TO knowledge
+            type_query = _get_alarm_type_query(query, alarm_code)
+            if type_query and len(results) < total_budget:
+                type_embedding = await self.embedder.aembed_text(type_query)
+                type_results = self.vector_store.search_mmr(
+                    query_embedding=type_embedding,
+                    k=4,
+                    fetch_k=30,
+                    lambda_mult=0.85,
+                )
+                for r in type_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+                logger.info(f"Contextual search for '{type_query[:50]}' added {len(results) - len(keyword_results)} results")
+            
+            # 3. ZONE: Search for zone-specific info
+            zone = _get_alarm_zone(alarm_code)
+            if zone and len(results) < total_budget:
+                zone_embedding = await self.embedder.aembed_text(f"{zone} procedure diagnostica")
+                zone_results = self.vector_store.search_mmr(
+                    query_embedding=zone_embedding,
+                    k=3,
+                    fetch_k=20,
+                    lambda_mult=0.8,
+                )
+                for r in zone_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
         
-        # 2. Add semantic search results (if we need more)
-        if len(results) < k:
-            remaining = k - len(results)
+        # 4. SEMANTIC: Fill remaining budget with semantic search
+        if len(results) < total_budget:
+            remaining = total_budget - len(results)
             query_embedding = await self.embedder.aembed_text(query)
             semantic_results = self.vector_store.search_mmr(
                 query_embedding=query_embedding,
-                k=remaining + 5,  # Get extra to filter duplicates
+                k=remaining + 5,
                 fetch_k=settings.RETRIEVAL_FETCH_K,
                 lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
             )
             
             for r in semantic_results:
-                if r.id not in seen_ids and len(results) < k:
+                if r.id not in seen_ids and len(results) < total_budget:
                     results.append(r)
                     seen_ids.add(r.id)
 
+        logger.info(f"Total retrieval: {len(results)} documents for query '{query[:60]}'")
         return results
 
     def retrieve(self, query: str, k: int | None = None) -> list:
-        """Retrieve relevant documents for a query (sync).
+        """Retrieve relevant documents using multi-query strategy (sync).
         
-        Uses hybrid search: keyword first for alarm codes, then semantic.
+        Uses three-layer retrieval for maximum context.
 
         Args:
             query: The search query.
@@ -210,22 +358,53 @@ class RAGPipeline:
             List of SearchResult objects.
         """
         k = k or settings.RETRIEVAL_K
+        total_budget = min(k + 4, 12)
         results = []
         seen_ids = set()
         
-        # 1. Check for alarm code and do keyword search first
+        # 1. KEYWORD: Exact alarm code match
         alarm_code = _extract_alarm_code(query)
         if alarm_code:
-            logger.info(f"Detected alarm code: {alarm_code} - using keyword search first")
+            logger.info(f"Detected alarm code: {alarm_code} - multi-query retrieval (sync)")
             keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
             for r in keyword_results:
                 if r.id not in seen_ids:
                     results.append(r)
                     seen_ids.add(r.id)
+            
+            # 2. CONTEXTUAL: Type-specific procedural knowledge
+            type_query = _get_alarm_type_query(query, alarm_code)
+            if type_query and len(results) < total_budget:
+                type_embedding = self.embedder.embed_text(type_query)
+                type_results = self.vector_store.search_mmr(
+                    query_embedding=type_embedding,
+                    k=4,
+                    fetch_k=30,
+                    lambda_mult=0.85,
+                )
+                for r in type_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+            
+            # 3. ZONE: Zone-specific info
+            zone = _get_alarm_zone(alarm_code)
+            if zone and len(results) < total_budget:
+                zone_embedding = self.embedder.embed_text(f"{zone} procedure diagnostica")
+                zone_results = self.vector_store.search_mmr(
+                    query_embedding=zone_embedding,
+                    k=3,
+                    fetch_k=20,
+                    lambda_mult=0.8,
+                )
+                for r in zone_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
         
-        # 2. Add semantic search results (if we need more)
-        if len(results) < k:
-            remaining = k - len(results)
+        # 4. SEMANTIC: Fill remaining budget
+        if len(results) < total_budget:
+            remaining = total_budget - len(results)
             query_embedding = self.embedder.embed_text(query)
             semantic_results = self.vector_store.search_mmr(
                 query_embedding=query_embedding,
@@ -235,12 +414,11 @@ class RAGPipeline:
             )
             
             for r in semantic_results:
-                if r.id not in seen_ids and len(results) < k:
+                if r.id not in seen_ids and len(results) < total_budget:
                     results.append(r)
                     seen_ids.add(r.id)
 
-        return results
-
+        logger.info(f"Total retrieval: {len(results)} documents for query '{query[:60]}'")
         return results
 
     async def astream_openai_format(self, messages: list, model_name: str):

@@ -320,21 +320,10 @@ async def chat_completions(
                 except (json.JSONDecodeError, KeyError):
                     pass
             
-            # Search for relevant images based on user query
-            user_query = full_messages[-1].content
-            relevant_images = _search_images_for_query(user_query)
-            if relevant_images:
-                image_block = _build_image_block(relevant_images)
-                assistant_response += image_block
-                # Stream image block as final content chunk
-                img_data = {
-                    "id": f"chatcmpl-img-{int(time.time())}",
-                    "object": "chat.completion.chunk",
-                    "created": int(time.time()),
-                    "model": model_used,
-                    "choices": [{"index": 0, "delta": {"content": image_block}, "finish_reason": None}],
-                }
-                yield f"data: {json.dumps(img_data)}\n\n"
+            # Image search disabled for now
+            # user_query = full_messages[-1].content
+            # relevant_images = _search_images_for_query(user_query)
+            relevant_images = []
             
             # Store assistant response in thread
             if assistant_response:
@@ -372,12 +361,10 @@ async def chat_completions(
     # Store assistant response in server-side thread
     _append_to_thread(session_id, "assistant", full_response)
     
-    # Search for relevant images and append to response
-    user_query = full_messages[-1].content
-    relevant_images = _search_images_for_query(user_query)
-    if relevant_images:
-        image_block = _build_image_block(relevant_images)
-        full_response += image_block
+    # Image search disabled for now
+    # user_query = full_messages[-1].content
+    # relevant_images = _search_images_for_query(user_query)
+    relevant_images = []
     
     logger.info(f"[Thread {session_id}] Total messages now: {len(_get_thread(session_id))}, "
                 f"images found: {len(relevant_images)}")
