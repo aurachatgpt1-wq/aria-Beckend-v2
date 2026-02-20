@@ -187,7 +187,7 @@ def _build_image_block(images: list) -> str:
     if not images:
         return ""
     
-    block = "\n\n📐 **Disegni tecnici dal manuale:**\n"
+    block = "\n\n**Disegni tecnici dal manuale:**\n"
     for img in images:
         block += f'[IMG:{img["url"]}|{img["topic"]}|{img["page"]}]\n'
     return block
@@ -196,6 +196,113 @@ def _build_image_block(images: list) -> str:
 # Stores full conversation history per session_id
 _thread_store: Dict[str, List[dict]] = {}
 MAX_THREAD_MESSAGES = 100  # Max messages per thread
+
+# ===================== CONVERSATION STATE TRACKING =====================
+# Tracks diagnostic state per session (alarm, step, safety, etc.)
+_session_state: Dict[str, dict] = {}
+
+
+def _get_session_state(session_id: str) -> dict:
+    """Get or create conversation state for a session."""
+    if session_id not in _session_state:
+        _session_state[session_id] = {
+            "alarm_code": None,        # e.g. "F3046"
+            "alarm_confirmed": False,   # operator confirmed the alarm
+            "category": None,           # e.g. "torque", "safety", "communication"
+            "zone": None,               # e.g. "desenfornador"
+            "step_number": 0,           # current diagnostic step
+            "safety_verified": False,   # safety check completed
+            "hypotheses": [],           # list of current hypotheses
+            "findings": [],             # what operator has reported so far
+            "resolution_started": False, # have we begun fixing?
+        }
+    return _session_state[session_id]
+
+
+def _update_session_state(session_id: str, user_msg: str, assistant_msg: str):
+    """Update conversation state after each exchange.
+    
+    Parses both user input and assistant output to track progress.
+    """
+    import re
+    state = _get_session_state(session_id)
+    user_lower = user_msg.lower().strip()
+    
+    # ── Detect alarm code from user message ──
+    if not state["alarm_code"]:
+        alarm_match = re.search(r'\b(F\d{3,})\b', user_msg, re.IGNORECASE)
+        if alarm_match:
+            state["alarm_code"] = alarm_match.group(1).upper()
+            # Auto-classify
+            from aria.rag.alarm_categories import classify_alarm
+            cat = classify_alarm(state["alarm_code"])
+            if cat:
+                state["category"] = cat.name
+            # Auto-detect zone
+            from aria.rag.pipeline import _get_alarm_zone
+            zone = _get_alarm_zone(state["alarm_code"])
+            if zone:
+                state["zone"] = zone
+    
+    # ── Track step progression from assistant output ──
+    step_match = re.search(r'STEP\s+(\d+)', assistant_msg, re.IGNORECASE)
+    if step_match:
+        new_step = int(step_match.group(1))
+        if new_step > state["step_number"]:
+            state["step_number"] = new_step
+    
+    # ── Track alarm confirmation ──
+    if state["step_number"] == 0 and not state["alarm_confirmed"]:
+        if user_lower in ('a', 'si', 'yes', 'sim', 'a)', 'a.'):
+            state["alarm_confirmed"] = True
+    
+    # ── Track safety verification ──
+    if state["step_number"] == 1 and not state["safety_verified"]:
+        if user_lower in ('a', 'a)', 'a.'):
+            state["safety_verified"] = True
+    
+    # ── Track findings from user free-form text ──
+    if len(user_msg) > 15 and user_lower not in ('a', 'b', 'c', 'd', 'si', 'no', 'ok'):
+        # Operator gave a detailed observation — store it
+        finding = user_msg.strip()
+        if len(finding) > 10 and finding not in state["findings"]:
+            state["findings"].append(finding)
+            # Keep max 10 findings to avoid bloat
+            if len(state["findings"]) > 10:
+                state["findings"] = state["findings"][-10:]
+
+
+def _format_conversation_state(session_id: str) -> str:
+    """Format the conversation state for prompt injection.
+    
+    Returns a compact state summary that tells the LLM where we are
+    in the diagnostic flow.
+    """
+    state = _get_session_state(session_id)
+    
+    # If no alarm detected yet, return minimal state
+    if not state["alarm_code"]:
+        return "STATE: No alarm identified yet. Waiting for operator to describe the problem."
+    
+    parts = [f"ACTIVE ALARM: {state['alarm_code']}"]
+    
+    if state["category"]:
+        parts.append(f"Category: {state['category']}")
+    if state["zone"]:
+        parts.append(f"Zone: {state['zone']}")
+    
+    parts.append(f"Current step: {state['step_number']}")
+    parts.append(f"Alarm confirmed: {'Yes' if state['alarm_confirmed'] else 'No — confirm first'}")
+    parts.append(f"Safety verified: {'Yes' if state['safety_verified'] else 'No — verify before physical actions'}")
+    
+    if state["findings"]:
+        findings_str = "; ".join(state["findings"][-5:])  # Last 5 findings
+        parts.append(f"Operator findings so far: {findings_str}")
+    
+    if state["resolution_started"]:
+        parts.append("Status: Resolution in progress")
+    
+    return "\n".join(parts)
 
 
 def _get_thread(session_id: str) -> List[dict]:
@@ -296,15 +403,19 @@ async def chat_completions(
     # Build full message list from server-side thread + incoming
     full_messages = _build_full_messages(session_id, request.messages)
     
+    # Get conversation state for this session
+    conversation_state = _format_conversation_state(session_id)
+    user_msg = full_messages[-1].content
+    
     logger.info(f"[Thread {session_id}] Messages in thread: {len(full_messages)}, "
-                f"last user msg: {full_messages[-1].content[:80]}...")
+                f"last user msg: {user_msg[:80]}...")
 
     # CASE 1: STREAMING
     if request.stream:
         async def stream_and_store():
             """Stream response and store assistant reply in thread."""
             assistant_response = ""
-            async for chunk_str in pipeline.astream_openai_format(full_messages, model_used):
+            async for chunk_str in pipeline.astream_openai_format(full_messages, model_used, session_id=session_id, conversation_state=conversation_state):
                 # Intercept [DONE] - we'll send it ourselves after images
                 if "[DONE]" in chunk_str:
                     continue
@@ -325,9 +436,10 @@ async def chat_completions(
             # relevant_images = _search_images_for_query(user_query)
             relevant_images = []
             
-            # Store assistant response in thread
+            # Store assistant response in thread and update state
             if assistant_response:
                 _append_to_thread(session_id, "assistant", assistant_response)
+                _update_session_state(session_id, user_msg, assistant_response)
             
             yield "data: [DONE]\n\n"
         
@@ -338,7 +450,7 @@ async def chat_completions(
     # CASE 2: NO-STREAMING
     full_response = ""
 
-    async for chunk_str in pipeline.astream_openai_format(full_messages, model_used):
+    async for chunk_str in pipeline.astream_openai_format(full_messages, model_used, session_id=session_id, conversation_state=conversation_state):
         if "[DONE]" in chunk_str:
             break
 
@@ -358,8 +470,9 @@ async def chat_completions(
             logger.error(f"Error parsing chunk: {exc}")
             continue
 
-    # Store assistant response in server-side thread
+    # Store assistant response in server-side thread and update state
     _append_to_thread(session_id, "assistant", full_response)
+    _update_session_state(session_id, user_msg, full_response)
     
     # Image search disabled for now
     # user_query = full_messages[-1].content

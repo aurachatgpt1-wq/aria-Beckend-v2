@@ -12,6 +12,8 @@ from langchain_ollama import ChatOllama
 
 from aria.core.config import settings
 from aria.rag.prompts import RAG_SYSTEM_TEMPLATE
+from aria.rag.alarm_categories import classify_alarm, format_alarm_info
+from aria.rag.hmi_map import format_hmi_info
 
 if TYPE_CHECKING:
     from aria.embedding.base import BaseEmbedder
@@ -264,6 +266,64 @@ class RAGPipeline:
         
         return "\n\n".join(history_lines)
 
+    def _detect_conversation_language(self, messages: list) -> str:
+        """Detect the language from the first substantive user message.
+        
+        Scans user messages from oldest to newest, skipping very short ones
+        (like 'a', 'ok', 'si') to find the original language the user started with.
+        
+        Args:
+            messages: List of ChatMessage objects.
+            
+        Returns:
+            Detected language name (e.g., 'English', 'Italian', 'Portuguese').
+        """
+        # Common short replies that don't indicate language
+        SHORT_REPLIES = {
+            'a', 'b', 'c', 'd', 'ok', 'si', 'no', 'yes', 'done', 'fatto',
+            'avanti', 'continua', 'prosegui', 'next', 'sim', 'nao', 'não',
+        }
+        
+        # Language detection keywords
+        LANG_SIGNALS = {
+            'English': [
+                'i have', 'fault', 'alarm', 'error', 'problem', 'issue', 'check',
+                'the', 'is', 'are', 'was', 'what', 'how', 'why', 'when', 'where',
+                'can', 'could', 'should', 'would', 'please', 'help', 'need',
+            ],
+            'Italian': [
+                'ho un', 'allarme', 'errore', 'problema', 'come', 'cosa', 'perché',
+                'quando', 'dove', 'posso', 'puoi', 'vorrei', 'devo', 'sono',
+                'abbiamo', 'della', 'nella', 'questa', 'questo', 'anche',
+            ],
+            'Portuguese': [
+                'tenho', 'falha', 'alarme', 'erro', 'problema', 'como', 'porque',
+                'quando', 'onde', 'posso', 'preciso', 'estou', 'temos', 'esta',
+                'nesta', 'desta', 'também', 'qual',
+            ],
+        }
+        
+        # Find first substantive user message
+        for msg in messages:
+            if msg.role != 'user':
+                continue
+            text = msg.content.strip().lower()
+            if text in SHORT_REPLIES or len(text) <= 3:
+                continue
+            
+            # Score each language
+            scores = {}
+            for lang, keywords in LANG_SIGNALS.items():
+                scores[lang] = sum(1 for kw in keywords if kw in text)
+            
+            best_lang = max(scores, key=scores.get)
+            if scores[best_lang] > 0:
+                logger.info(f"Detected conversation language: {best_lang} (from: '{text[:50]}')")
+                return best_lang
+        
+        # Default to Italian if no clear signal
+        return 'Italian'
+
     async def aretrieve(self, query: str, k: int | None = None) -> list:
         """Retrieve relevant documents using multi-query strategy.
         
@@ -289,7 +349,13 @@ class RAGPipeline:
         alarm_code = _extract_alarm_code(query)
         if alarm_code:
             logger.info(f"Detected alarm code: {alarm_code} - multi-query retrieval")
-            keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+            # Retry keyword search up to 2 times on failure
+            keyword_results = []
+            for _attempt in range(2):
+                keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+                if keyword_results:
+                    break
+                logger.warning(f"Keyword search attempt {_attempt+1} returned 0 results for {alarm_code}, retrying...")
             for r in keyword_results:
                 if r.id not in seen_ids:
                     results.append(r)
@@ -298,49 +364,58 @@ class RAGPipeline:
             # 2. CONTEXTUAL: Search for procedural HOW-TO knowledge
             type_query = _get_alarm_type_query(query, alarm_code)
             if type_query and len(results) < total_budget:
-                type_embedding = await self.embedder.aembed_text(type_query)
-                type_results = self.vector_store.search_mmr(
-                    query_embedding=type_embedding,
-                    k=4,
-                    fetch_k=30,
-                    lambda_mult=0.85,
-                )
-                for r in type_results:
-                    if r.id not in seen_ids and len(results) < total_budget:
-                        results.append(r)
-                        seen_ids.add(r.id)
-                logger.info(f"Contextual search for '{type_query[:50]}' added {len(results) - len(keyword_results)} results")
+                try:
+                    type_embedding = await self.embedder.aembed_text(type_query)
+                    type_results = self.vector_store.search_mmr(
+                        query_embedding=type_embedding,
+                        k=4,
+                        fetch_k=30,
+                        lambda_mult=0.85,
+                    )
+                    for r in type_results:
+                        if r.id not in seen_ids and len(results) < total_budget:
+                            results.append(r)
+                            seen_ids.add(r.id)
+                    logger.info(f"Contextual search for '{type_query[:50]}' added {len(results) - len(keyword_results)} results")
+                except Exception as e:
+                    logger.warning(f"Contextual embedding failed: {e}")
             
             # 3. ZONE: Search for zone-specific info
             zone = _get_alarm_zone(alarm_code)
             if zone and len(results) < total_budget:
-                zone_embedding = await self.embedder.aembed_text(f"{zone} procedure diagnostica")
-                zone_results = self.vector_store.search_mmr(
-                    query_embedding=zone_embedding,
-                    k=3,
-                    fetch_k=20,
-                    lambda_mult=0.8,
-                )
-                for r in zone_results:
-                    if r.id not in seen_ids and len(results) < total_budget:
-                        results.append(r)
-                        seen_ids.add(r.id)
+                try:
+                    zone_embedding = await self.embedder.aembed_text(f"{zone} procedure diagnostica")
+                    zone_results = self.vector_store.search_mmr(
+                        query_embedding=zone_embedding,
+                        k=3,
+                        fetch_k=20,
+                        lambda_mult=0.8,
+                    )
+                    for r in zone_results:
+                        if r.id not in seen_ids and len(results) < total_budget:
+                            results.append(r)
+                            seen_ids.add(r.id)
+                except Exception as e:
+                    logger.warning(f"Zone embedding failed: {e}")
         
         # 4. SEMANTIC: Fill remaining budget with semantic search
         if len(results) < total_budget:
             remaining = total_budget - len(results)
-            query_embedding = await self.embedder.aembed_text(query)
-            semantic_results = self.vector_store.search_mmr(
-                query_embedding=query_embedding,
-                k=remaining + 5,
-                fetch_k=settings.RETRIEVAL_FETCH_K,
-                lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
-            )
-            
-            for r in semantic_results:
-                if r.id not in seen_ids and len(results) < total_budget:
-                    results.append(r)
-                    seen_ids.add(r.id)
+            try:
+                query_embedding = await self.embedder.aembed_text(query)
+                semantic_results = self.vector_store.search_mmr(
+                    query_embedding=query_embedding,
+                    k=remaining + 5,
+                    fetch_k=settings.RETRIEVAL_FETCH_K,
+                    lambda_mult=settings.RETRIEVAL_LAMBDA_MULT,
+                )
+                
+                for r in semantic_results:
+                    if r.id not in seen_ids and len(results) < total_budget:
+                        results.append(r)
+                        seen_ids.add(r.id)
+            except Exception as e:
+                logger.warning(f"Semantic search failed: {e}")
 
         logger.info(f"Total retrieval: {len(results)} documents for query '{query[:60]}'")
         return results
@@ -366,7 +441,12 @@ class RAGPipeline:
         alarm_code = _extract_alarm_code(query)
         if alarm_code:
             logger.info(f"Detected alarm code: {alarm_code} - multi-query retrieval (sync)")
-            keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+            keyword_results = []
+            for _attempt in range(2):
+                keyword_results = self.vector_store.search_by_keyword(alarm_code, k=k)
+                if keyword_results:
+                    break
+                logger.warning(f"Keyword search attempt {_attempt+1} returned 0 results for {alarm_code}, retrying...")
             for r in keyword_results:
                 if r.id not in seen_ids:
                     results.append(r)
@@ -421,14 +501,17 @@ class RAGPipeline:
         logger.info(f"Total retrieval: {len(results)} documents for query '{query[:60]}'")
         return results
 
-    async def astream_openai_format(self, messages: list, model_name: str):
+    async def astream_openai_format(self, messages: list, model_name: str, *, session_id: str = "default", conversation_state: str = ""):
         """Stream response in OpenAI-compatible format.
 
-        Handles retrieval, context formatting, and streaming generation.
+        Handles retrieval, context formatting, alarm classification,
+        HMI map injection, and streaming generation.
 
         Args:
             messages: List of ChatMessage objects (from API schemas).
             model_name: Name of the model for response metadata.
+            session_id: Session ID for state tracking.
+            conversation_state: Pre-formatted conversation state string.
 
         Yields:
             SSE-formatted chunks in OpenAI format.
@@ -439,6 +522,10 @@ class RAGPipeline:
         # 1. Extract question and history
         last_message = messages[-1].content
         history_str = self._format_history(messages)
+        
+        # Detect language from the FIRST user message in the conversation
+        # This ensures language persists even when user replies with short answers like "a", "ok"
+        detected_language = self._detect_conversation_language(messages)
 
         # 2. Retrieval (MMR via vector store) - adaptive k based on history length
         num_history = len([m for m in messages[:-1]])  # Count history messages
@@ -447,17 +534,28 @@ class RAGPipeline:
 
         # 3. Format Context with confidence scores and source attribution
         if results:
-            context_str = "\n\n---\n\n".join([
-                f"[Source: {r.metadata.get('filename', 'Unknown')} | Relevance: {r.score:.1%}]\n{r.content}"
+            # Check if we have exact alarm code matches
+            alarm_code = _extract_alarm_code(last_message)
+            has_exact_match = any(
+                r.metadata.get('alarm_code') == alarm_code or
+                (alarm_code and alarm_code in r.content)
                 for r in results
-            ])
-            retrieval_confidence = results[0].score if results else 0.0
+            ) if alarm_code else False
             
-            # Add confidence warning to prompt if relevance is low
-            if retrieval_confidence < 0.5:
-                context_str = "⚠️ LOW CONFIDENCE: Documents retrieved have low relevance to the query.\n\n" + context_str
-            elif retrieval_confidence < 0.6:
-                context_str = "⚠️ MODERATE CONFIDENCE: If the answer is not clearly in the documentation below, say so.\n\n" + context_str
+            context_parts = []
+            if has_exact_match:
+                context_parts.append(
+                    f"EXACT MATCH FOUND: Alarm code {alarm_code} was found in the documentation below. "
+                    f"You MUST use this information to answer. DO NOT say you don't have it."
+                )
+            
+            for r in results:
+                context_parts.append(
+                    f"[Source: {r.metadata.get('filename', 'Unknown')} | "
+                    f"Type: {r.metadata.get('section_type', 'general')} | "
+                    f"Relevance: {r.score:.1%}]\n{r.content}"
+                )
+            context_str = "\n\n---\n\n".join(context_parts)
         else:
             context_str = "[No relevant documentation found for this query. You MUST respond: 'I don't have this information in the available documentation.']"
             retrieval_confidence = 0.0
@@ -465,9 +563,34 @@ class RAGPipeline:
         # 4. Create dynamic chain
         chain = self.prompt | self.llm | StrOutputParser()
 
-        # 5. Execute streaming
+        # 5. Build alarm category and HMI info
+        alarm_code = _extract_alarm_code(last_message)
+        # Also check conversation state for alarm code if not in current message
+        if not alarm_code and "ACTIVE ALARM:" in conversation_state:
+            import re as _re
+            _m = _re.search(r'ACTIVE ALARM:\s*(F\d+)', conversation_state)
+            if _m:
+                alarm_code = _m.group(1)
+        
+        alarm_info = format_alarm_info(alarm_code) if alarm_code else ""
+        zone = _get_alarm_zone(alarm_code) if alarm_code else None
+        hmi_info = format_hmi_info(alarm_code, zone)
+        
+        # Default conversation state if not provided
+        if not conversation_state:
+            conversation_state = "STATE: New conversation. No alarm identified yet."
+
+        # 6. Execute streaming
         async for chunk in chain.astream(
-            {"context": context_str, "question": last_message, "history": history_str}
+            {
+                "context": context_str,
+                "question": last_message,
+                "history": history_str,
+                "language": detected_language,
+                "conversation_state": conversation_state,
+                "alarm_info": alarm_info,
+                "hmi_info": hmi_info,
+            }
         ):
             data = {
                 "id": chunk_id,

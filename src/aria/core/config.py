@@ -46,8 +46,8 @@ class Settings(BaseSettings):
     RETRIEVAL_FETCH_K: int = 50  # Increased initial fetch for specific codes
     RETRIEVAL_LAMBDA_MULT: float = 0.9  # Very high relevance focus
 
-    # LLM Parameters for RAG (low temperature = less hallucination, more factual)
-    TEMPERATURE: float = 0.1  # Very low temperature for factual accuracy (RAG mode)
+    # LLM Parameters for RAG (0 = fully deterministic, no hallucination)
+    TEMPERATURE: float = 0.0  # Zero temperature for fully deterministic, factual RAG responses
 
     @model_validator(mode="after")
     def normalize_paths(self) -> Self:

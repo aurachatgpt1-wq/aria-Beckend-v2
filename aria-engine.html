@@ -1075,10 +1075,10 @@
                 💬 Chat
             </button>
             <button class="tab-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')">
-                🔧 Smart Diagnostics
+                Smart Diagnostics
             </button>
             <button class="tab-btn" data-tab="drawings" onclick="switchTab('drawings')">
-                📐 Disegni
+                Disegni
             </button>
         </div>
 
@@ -1226,7 +1226,7 @@
 
     <script>
         // Configuration
-        const API_BASE = 'http://127.0.0.1:8081';
+        const API_BASE = 'http://127.0.0.1:8000';
         const API_CHAT = `${API_BASE}/v1/chat/completions`;
         const API_DIAGNOSTICS = `${API_BASE}/v1/diagnostics`;
         const API_BRANCH = `${API_BASE}/v1/diagnostics/branch`;
@@ -1352,9 +1352,9 @@
                 images.push({ url: match[1], topic: match[2], page: match[3] });
             }
             
-            // Remove image markers and the "📐 Disegni tecnici dal manuale:" header from text
+            // Remove image markers and the "Disegni tecnici dal manuale:" header from text
             let textContent = content
-                .replace(/\n*📐\s*\*\*Disegni tecnici dal manuale:\*\*\n*/g, '')
+                .replace(/\n*(?:📐\s*)?\*\*Disegni tecnici dal manuale:\*\*\n*/g, '')
                 .replace(/\[IMG:[^\]]+\]\n?/g, '')
                 .trim();
             
@@ -1366,15 +1366,15 @@
             // Append inline images if found
             if (images.length > 0) {
                 html += '<div class="chat-images-block">';
-                html += '<div class="chat-images-title">📐 Pagine dal manuale di manutenzione:</div>';
+                html += '<div class="chat-images-title">Pagine dal manuale di manutenzione:</div>';
                 html += '<div class="chat-images-grid">';
                 images.forEach(img => {
                     const fullUrl = API_BASE + img.url;
                     const caption = `${img.topic} (Pagina ${img.page})`;
                     html += `<div class="chat-image-card" onclick="openLightbox('${fullUrl}', '${caption.replace(/'/g, "\\'")}')">`;
-                    html += `<button class="chat-image-zoom" title="Ingrandisci">🔍</button>`;
+                    html += `<button class="chat-image-zoom" title="Ingrandisci">Zoom</button>`;
                     html += `<img src="${fullUrl}" alt="${img.topic}" loading="lazy">`;
-                    html += `<div class="chat-image-label">📄 ${img.topic} — Pagina ${img.page}</div>`;
+                    html += `<div class="chat-image-label">${img.topic} — Pagina ${img.page}</div>`;
                     html += `</div>`;
                 });
                 html += '</div></div>';

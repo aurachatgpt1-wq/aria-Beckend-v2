@@ -94,7 +94,7 @@ def reset_db(confirm: bool = False):
     from aria.storage import ChromaVectorStore
 
     if not confirm:
-        response = input("⚠️  Delete all documents? (yes/no): ")
+        response = input("WARNING: Delete all documents? (yes/no): ")
         if response.lower() != "yes":
             print("Cancelled.")
             return
