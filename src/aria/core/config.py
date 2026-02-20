@@ -42,8 +42,8 @@ class Settings(BaseSettings):
     CHUNK_OVERLAP: int = 200
 
     # MMR (Maximum Marginal Relevance) Parameters
-    RETRIEVAL_K: int = 8  # Increased for better alarm code coverage
-    RETRIEVAL_FETCH_K: int = 50  # Increased initial fetch for specific codes
+    RETRIEVAL_K: int = 5  # Lean context for faster generation
+    RETRIEVAL_FETCH_K: int = 30  # Initial candidates for MMR
     RETRIEVAL_LAMBDA_MULT: float = 0.9  # Very high relevance focus
 
     # LLM Parameters for RAG (0 = fully deterministic, no hallucination)

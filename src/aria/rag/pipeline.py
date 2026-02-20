@@ -7,7 +7,6 @@ import re
 import time
 from typing import TYPE_CHECKING
 
-from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 
@@ -206,9 +205,10 @@ class RAGPipeline:
                 }
             }
         
-        # Qwen3: disable thinking mode to avoid internal reasoning that ignores context
+        # Qwen3: enable thinking mode, limit output length
         if "qwen3" in settings.OLLAMA_MODEL.lower():
-            llm_kwargs["extra_body"] = {"options": {"num_predict": 2048}}
+            llm_kwargs["extra_body"] = {"options": {"num_predict": 4096}}
+            llm_kwargs["reasoning"] = True
         
         self.llm = ChatOllama(**llm_kwargs)
 
@@ -344,8 +344,8 @@ class RAGPipeline:
             List of SearchResult objects.
         """
         k = k or settings.RETRIEVAL_K
-        # Allow more total results for multi-query (up to 12)
-        total_budget = min(k + 4, 12)
+        # Lean budget: enough context without overwhelming the LLM
+        total_budget = min(k + 2, 8)
         results = []
         seen_ids = set()
         
@@ -562,10 +562,8 @@ class RAGPipeline:
         # This ensures language persists even when user replies with short answers like "a", "ok"
         detected_language = self._detect_conversation_language(messages)
 
-        # 2. Retrieval (MMR via vector store) - adaptive k based on history length
-        num_history = len([m for m in messages[:-1]])  # Count history messages
-        adaptive_k = min(10, 5 + (num_history // 2))  # Increase k for longer conversations
-        results = await self.aretrieve(last_message, k=adaptive_k)
+        # 2. Retrieval (MMR via vector store) - lean context
+        results = await self.aretrieve(last_message)
 
         # 3. Format Context with confidence scores and source attribution
         if results:
@@ -595,14 +593,15 @@ class RAGPipeline:
             context_str = "[No relevant documentation found for this query. You MUST respond: 'I don't have this information in the available documentation.']"
             retrieval_confidence = 0.0
 
-        # 4. Create dynamic chain
-        chain = self.prompt | self.llm | StrOutputParser()
+        # 4. Create chain (no StrOutputParser — we need reasoning_content from chunks)
+        chain = self.prompt | self.llm
 
         # 5. Default conversation state if not provided
         if not conversation_state:
             conversation_state = "STATE: New conversation. No alarm identified yet."
 
-        # 6. Execute streaming
+        # 6. Execute streaming with thinking support
+        in_thinking = False
         async for chunk in chain.astream(
             {
                 "context": context_str,
@@ -612,14 +611,49 @@ class RAGPipeline:
                 "conversation_state": conversation_state,
             }
         ):
-            data = {
-                "id": chunk_id,
-                "object": "chat.completion.chunk",
-                "created": created,
-                "model": model_name,
-                "choices": [{"index": 0, "delta": {"content": chunk}, "finish_reason": None}],
-            }
-            yield f"data: {json.dumps(data)}\n\n"
+            # Extract reasoning_content (thinking) and content separately
+            reasoning = ""
+            content = ""
+            if hasattr(chunk, 'additional_kwargs'):
+                reasoning = chunk.additional_kwargs.get('reasoning_content', '')
+            if hasattr(chunk, 'content'):
+                content = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+
+            if reasoning:
+                # Send thinking tokens wrapped in <think> tags for the frontend
+                if not in_thinking:
+                    in_thinking = True
+                    reasoning = "<think>" + reasoning
+                data = {
+                    "id": chunk_id,
+                    "object": "chat.completion.chunk",
+                    "created": created,
+                    "model": model_name,
+                    "choices": [{"index": 0, "delta": {"content": reasoning}, "finish_reason": None}],
+                }
+                yield f"data: {json.dumps(data)}\n\n"
+            
+            if content:
+                # Close thinking block if we were in it
+                if in_thinking:
+                    in_thinking = False
+                    close_data = {
+                        "id": chunk_id,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": model_name,
+                        "choices": [{"index": 0, "delta": {"content": "</think>"}, "finish_reason": None}],
+                    }
+                    yield f"data: {json.dumps(close_data)}\n\n"
+                
+                data = {
+                    "id": chunk_id,
+                    "object": "chat.completion.chunk",
+                    "created": created,
+                    "model": model_name,
+                    "choices": [{"index": 0, "delta": {"content": content}, "finish_reason": None}],
+                }
+                yield f"data: {json.dumps(data)}\n\n"
 
         # Sources removed - user requested no document citations
 

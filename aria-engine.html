@@ -453,6 +453,52 @@
             color: rgba(255, 255, 255, 0.7);
         }
 
+        /* Thinking block (collapsible) */
+        .thinking-block {
+            margin-bottom: 10px;
+            border: 1px solid rgba(74, 158, 255, 0.25);
+            border-radius: 8px;
+            overflow: hidden;
+            background: rgba(30, 30, 50, 0.5);
+        }
+        .thinking-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            color: rgba(74, 158, 255, 0.8);
+            user-select: none;
+            background: rgba(74, 158, 255, 0.08);
+        }
+        .thinking-toggle:hover { background: rgba(74, 158, 255, 0.15); }
+        .thinking-toggle .arrow { transition: transform 0.2s; font-size: 10px; }
+        .thinking-toggle .arrow.open { transform: rotate(90deg); }
+        .thinking-toggle .label { font-weight: 600; letter-spacing: 0.5px; }
+        .thinking-toggle .timer { margin-left: auto; opacity: 0.6; font-size: 11px; }
+        .thinking-content {
+            display: none;
+            padding: 10px 14px;
+            font-size: 12px;
+            line-height: 1.5;
+            color: rgba(200, 200, 220, 0.7);
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+            border-top: 1px solid rgba(74, 158, 255, 0.15);
+        }
+        .thinking-content.open { display: block; }
+        .thinking-spinner {
+            display: inline-block;
+            width: 12px; height: 12px;
+            border: 2px solid rgba(74, 158, 255, 0.3);
+            border-top-color: #4A9EFF;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
         .typing-indicator {
             display: flex;
             gap: 4px;
@@ -1312,7 +1358,7 @@
                 removeTypingIndicator(typingId);
 
                 if (response.ok) {
-                    // Stream response — show text as it arrives
+                    // Stream response — show text as it arrives, with thinking support
                     const messagesArea = document.getElementById('messagesArea');
                     const messageDiv = document.createElement('div');
                     messageDiv.className = 'message assistant';
@@ -1321,6 +1367,11 @@
                     const contentSpan = messageDiv.querySelector('.streaming-content');
 
                     let fullContent = '';
+                    let thinkContent = '';
+                    let answerContent = '';
+                    let inThink = false;
+                    let thinkDone = false;
+                    let thinkStartTime = null;
                     const reader = response.body.getReader();
                     const decoder = new TextDecoder();
                     let buffer = '';
@@ -1343,17 +1394,73 @@
                                 const delta = chunk.choices?.[0]?.delta?.content || '';
                                 if (delta) {
                                     fullContent += delta;
-                                    contentSpan.innerHTML = formatChatMessage(fullContent);
+
+                                    // Parse thinking tags
+                                    if (!thinkDone) {
+                                        // Check for <think> open
+                                        if (!inThink && fullContent.includes('<think>')) {
+                                            inThink = true;
+                                            thinkStartTime = Date.now();
+                                        }
+                                        if (inThink) {
+                                            const closeIdx = fullContent.indexOf('</think>');
+                                            if (closeIdx !== -1) {
+                                                // Thinking complete
+                                                const openIdx = fullContent.indexOf('<think>') + 7;
+                                                thinkContent = fullContent.substring(openIdx, closeIdx).trim();
+                                                answerContent = fullContent.substring(closeIdx + 8).trim();
+                                                inThink = false;
+                                                thinkDone = true;
+                                            } else {
+                                                // Still thinking
+                                                const openIdx = fullContent.indexOf('<think>') + 7;
+                                                thinkContent = fullContent.substring(openIdx).trim();
+                                            }
+                                        }
+                                    } else {
+                                        // After thinking is done, everything is answer
+                                        const closeIdx = fullContent.indexOf('</think>');
+                                        answerContent = fullContent.substring(closeIdx + 8).trim();
+                                    }
+
+                                    // Render
+                                    let html = '';
+                                    if (thinkContent || inThink) {
+                                        const elapsed = thinkStartTime ? ((thinkDone ? (Date.now() - thinkStartTime) : (Date.now() - thinkStartTime)) / 1000).toFixed(1) : '...';
+                                        const spinner = inThink ? '<span class="thinking-spinner"></span>' : '';
+                                        const statusLabel = inThink ? 'Ragionamento...' : 'Ragionamento';
+                                        html += `<div class="thinking-block">`;
+                                        html += `<div class="thinking-toggle" onclick="this.querySelector('.arrow').classList.toggle('open'); this.nextElementSibling.classList.toggle('open')">`;
+                                        html += `<span class="arrow">&rsaquo;</span><span class="label">${spinner} ${statusLabel}</span>`;
+                                        html += `<span class="timer">${elapsed}s</span></div>`;
+                                        html += `<div class="thinking-content">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')}</div></div>`;
+                                    }
+                                    if (answerContent || (!inThink && !thinkDone && !fullContent.includes('<think>'))) {
+                                        const textToShow = thinkDone ? answerContent : (fullContent.includes('<think>') ? '' : fullContent);
+                                        html += formatChatMessage(textToShow);
+                                    }
+                                    contentSpan.innerHTML = html;
                                     messagesArea.scrollTop = messagesArea.scrollHeight;
                                 }
                             } catch (_) {}
                         }
                     }
 
-                    // Final render with full formatting
-                    messageDiv.innerHTML = '<div class="message-label">Aria</div>' + formatChatMessage(fullContent);
+                    // Final render
+                    const finalAnswer = thinkDone ? answerContent : fullContent.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+                    let finalHtml = '';
+                    if (thinkContent) {
+                        const elapsed = thinkStartTime ? ((Date.now() - thinkStartTime) / 1000).toFixed(1) : '';
+                        finalHtml += `<div class="thinking-block">`;
+                        finalHtml += `<div class="thinking-toggle" onclick="this.querySelector('.arrow').classList.toggle('open'); this.nextElementSibling.classList.toggle('open')">`;
+                        finalHtml += `<span class="arrow">&rsaquo;</span><span class="label">Ragionamento</span>`;
+                        finalHtml += `<span class="timer">${elapsed}s</span></div>`;
+                        finalHtml += `<div class="thinking-content">${thinkContent.replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')}</div></div>`;
+                    }
+                    finalHtml += formatChatMessage(finalAnswer);
+                    messageDiv.innerHTML = '<div class="message-label">Aria</div>' + finalHtml;
                     messagesArea.scrollTop = messagesArea.scrollHeight;
-                    chatMessages.push({ role: 'assistant', content: fullContent });
+                    chatMessages.push({ role: 'assistant', content: finalAnswer });
                 } else {
                     addChatMessage('assistant', 'Errore di connessione al server.');
                 }
