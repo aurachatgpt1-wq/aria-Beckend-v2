@@ -99,10 +99,10 @@ def get_rag_pipeline() -> RAGPipeline:
     from aria.api.lifespan import app_state
 
     if app_state.rag_pipeline is None:
-        # Fallback for testing without lifespan
-        from aria.rag.pipeline import rag_pipeline
-
-        return rag_pipeline
+        raise RuntimeError(
+            "RAG pipeline not initialized. "
+            "Ensure the application lifespan has started."
+        )
     return app_state.rag_pipeline
 
 

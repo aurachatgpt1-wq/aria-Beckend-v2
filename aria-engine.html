@@ -92,6 +92,103 @@
             color: #60a5fa;
             font-family: 'JetBrains Mono', monospace;
             font-weight: 500;
+            cursor: pointer;
+            position: relative;
+            user-select: none;
+            transition: background 0.2s, border-color 0.2s;
+        }
+
+        .model-badge:hover {
+            background: rgba(59, 130, 246, 0.18);
+            border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        .model-badge .chevron {
+            font-size: 8px;
+            margin-left: 2px;
+            transition: transform 0.2s;
+        }
+
+        .model-badge.open .chevron {
+            transform: rotate(180deg);
+        }
+
+        .model-dropdown {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 220px;
+            background: #1e293b;
+            border: 1px solid rgba(59, 130, 246, 0.25);
+            border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            z-index: 100;
+            display: none;
+            overflow: hidden;
+        }
+
+        .model-dropdown.show {
+            display: block;
+        }
+
+        .model-dropdown-title {
+            padding: 8px 12px 4px;
+            font-size: 10px;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .model-option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background 0.15s;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .model-option:hover {
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        .model-option.active {
+            color: #60a5fa;
+            background: rgba(59, 130, 246, 0.08);
+        }
+
+        .model-option .opt-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #334155;
+            flex-shrink: 0;
+        }
+
+        .model-option.active .opt-dot {
+            background: #22c55e;
+            box-shadow: 0 0 6px rgba(34, 197, 94, 0.5);
+        }
+
+        .model-option .opt-label {
+            flex: 1;
+        }
+
+        .model-option .opt-check {
+            font-size: 12px;
+            color: #22c55e;
+            display: none;
+        }
+
+        .model-option.active .opt-check {
+            display: inline;
+        }
+
+        .model-switching {
+            opacity: 0.5;
+            pointer-events: none;
         }
 
         .model-dot {
@@ -1173,7 +1270,15 @@
                 padding: 20px;
             }
             .model-badge {
+                font-size: 10px;
+                padding: 3px 8px;
+            }
+            .model-badge .chevron {
                 display: none;
+            }
+            .model-dropdown {
+                right: -10px;
+                min-width: 200px;
             }
         }
     </style>
@@ -1187,9 +1292,23 @@
                 <span class="app-title">AriA</span>
             </div>
             <div class="header-right">
-                <div class="model-badge">
-                    <span class="model-dot"></span>
-                    qwen3-vl:235b
+                <div class="model-badge" id="modelBadge" onclick="toggleModelDropdown(event)">
+                    <span class="model-dot" id="modelDot"></span>
+                    <span id="modelName">loading...</span>
+                    <span class="chevron">▼</span>
+                    <div class="model-dropdown" id="modelDropdown">
+                        <div class="model-dropdown-title">Modello LLM</div>
+                        <div class="model-option active" data-model="qwen3-vl:235b-cloud" onclick="switchModel(event, 'qwen3-vl:235b-cloud')">
+                            <span class="opt-dot"></span>
+                            <span class="opt-label">qwen3-vl:235b-cloud</span>
+                            <span class="opt-check">✓</span>
+                        </div>
+                        <div class="model-option" data-model="gpt-oss:120b-cloud" onclick="switchModel(event, 'gpt-oss:120b-cloud')">
+                            <span class="opt-dot"></span>
+                            <span class="opt-label">gpt-oss:120b-cloud</span>
+                            <span class="opt-check">✓</span>
+                        </div>
+                    </div>
                 </div>
                 <button class="close-btn" onclick="window.close()">×</button>
             </div>
@@ -1356,6 +1475,76 @@
         const API_CHAT = `${API_BASE}/v1/chat/completions`;
         const API_DIAGNOSTICS = `${API_BASE}/v1/diagnostics`;
         const API_BRANCH = `${API_BASE}/v1/diagnostics/branch`;
+        const API_MODEL = `${API_BASE}/v1/active-model`;
+
+        // ===== Model Selector =====
+        let currentModel = '';
+
+        async function loadActiveModel() {
+            try {
+                const r = await fetch(API_MODEL);
+                const data = await r.json();
+                currentModel = data.model;
+                updateModelBadge(currentModel);
+            } catch(e) {
+                document.getElementById('modelName').textContent = 'offline';
+                document.getElementById('modelDot').style.background = '#ef4444';
+            }
+        }
+
+        function updateModelBadge(model) {
+            // Show short name in badge
+            const short = model.replace(/:latest$/, '').replace(/-cloud$/, '');
+            document.getElementById('modelName').textContent = short;
+            document.getElementById('modelDot').style.background = '#22c55e';
+            // Update active state in dropdown
+            document.querySelectorAll('.model-option').forEach(opt => {
+                opt.classList.toggle('active', opt.dataset.model === model);
+            });
+        }
+
+        function toggleModelDropdown(e) {
+            e.stopPropagation();
+            const badge = document.getElementById('modelBadge');
+            const dd = document.getElementById('modelDropdown');
+            badge.classList.toggle('open');
+            dd.classList.toggle('show');
+        }
+
+        async function switchModel(e, model) {
+            e.stopPropagation();
+            if (model === currentModel) {
+                toggleModelDropdown(e);
+                return;
+            }
+            const badge = document.getElementById('modelBadge');
+            badge.classList.add('model-switching');
+            document.getElementById('modelName').textContent = 'switching...';
+            try {
+                const r = await fetch(API_MODEL, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({model})
+                });
+                const data = await r.json();
+                currentModel = data.current_model;
+                updateModelBadge(currentModel);
+            } catch(e) {
+                document.getElementById('modelName').textContent = 'error';
+            }
+            badge.classList.remove('model-switching');
+            document.getElementById('modelDropdown').classList.remove('show');
+            badge.classList.remove('open');
+        }
+
+        // Close dropdown on outside click
+        document.addEventListener('click', () => {
+            document.getElementById('modelDropdown').classList.remove('show');
+            document.getElementById('modelBadge').classList.remove('open');
+        });
+
+        // Load active model on page load
+        loadActiveModel();
 
         // Tab state
         let currentTab = 'chat';

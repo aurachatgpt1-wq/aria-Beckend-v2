@@ -105,7 +105,7 @@ async def analyze_alarm(
     # Generate structured response using LLM
     llm = ChatOllama(
         base_url=settings.OLLAMA_HOST,
-        model=settings.OLLAMA_MODEL,
+        model=pipeline.current_model,
         temperature=0.1,
     )
     
@@ -230,7 +230,7 @@ async def branch_diagnostics(
     # Generate branch steps
     llm = ChatOllama(
         base_url=settings.OLLAMA_HOST,
-        model=settings.OLLAMA_MODEL,
+        model=pipeline.current_model,
         temperature=0.2,
     )
     

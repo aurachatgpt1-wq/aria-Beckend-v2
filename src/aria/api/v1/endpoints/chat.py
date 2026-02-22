@@ -206,6 +206,7 @@ def _get_session_state(session_id: str) -> dict:
     """Get or create conversation state for a session."""
     if session_id not in _session_state:
         _session_state[session_id] = {
+            "mode": "unknown",          # "diagnostic" or "reference"
             "alarm_code": None,        # e.g. "F3046"
             "alarm_confirmed": False,   # operator confirmed the alarm
             "category": None,           # e.g. "torque", "safety", "communication"
@@ -215,24 +216,32 @@ def _get_session_state(session_id: str) -> dict:
             "hypotheses": [],           # list of current hypotheses
             "findings": [],             # what operator has reported so far
             "resolution_started": False, # have we begun fixing?
+            "completed_steps": [],      # summary of what was done at each step
         }
     return _session_state[session_id]
 
 
-def _update_session_state(session_id: str, user_msg: str, assistant_msg: str):
-    """Update conversation state after each exchange.
+def _process_user_input(session_id: str, user_msg: str):
+    """Process user input BEFORE generating the response.
     
-    Parses both user input and assistant output to track progress.
+    Detects query mode (diagnostic vs reference) and updates state
+    accordingly. Diagnostic mode uses step tracking; reference mode
+    allows direct answers without step flow.
+    Called BEFORE the model generates a response.
     """
     import re
     state = _get_session_state(session_id)
     user_lower = user_msg.lower().strip()
     
     # ── Detect alarm code from user message ──
+    alarm_detected_now = False
     if not state["alarm_code"]:
         alarm_match = re.search(r'\b(F\d{3,})\b', user_msg, re.IGNORECASE)
         if alarm_match:
+            alarm_detected_now = True
             state["alarm_code"] = alarm_match.group(1).upper()
+            state["mode"] = "diagnostic"  # Switch to diagnostic (even from reference)
+            state["step_number"] = 0
             # Auto-classify
             from aria.rag.alarm_categories import classify_alarm
             cat = classify_alarm(state["alarm_code"])
@@ -243,48 +252,132 @@ def _update_session_state(session_id: str, user_msg: str, assistant_msg: str):
             zone = _get_alarm_zone(state["alarm_code"])
             if zone:
                 state["zone"] = zone
+            logger.info(f"[State {session_id}] DIAGNOSTIC mode — alarm {state['alarm_code']}")
     
-    # ── Track step progression from assistant output ──
-    step_match = re.search(r'STEP\s+(\d+)', assistant_msg, re.IGNORECASE)
-    if step_match:
-        new_step = int(step_match.group(1))
-        if new_step > state["step_number"]:
-            state["step_number"] = new_step
+    # ── If no alarm ever detected, this is a REFERENCE query ──
+    if state["mode"] == "unknown" and not alarm_detected_now:
+        state["mode"] = "reference"
+        logger.info(f"[State {session_id}] REFERENCE mode — direct answer")
     
-    # ── Track alarm confirmation ──
-    if state["step_number"] == 0 and not state["alarm_confirmed"]:
-        if user_lower in ('a', 'si', 'yes', 'sim', 'a)', 'a.'):
+    # ── Reference mode: no step tracking needed ──
+    if state["mode"] == "reference":
+        return
+    
+    # ── Diagnostic mode: step tracking ──
+    # Short confirmations: "a", "si", "ok", single letters, etc.
+    is_short_confirm = user_lower in (
+        'a', 'b', 'c', 'd', 'si', 'yes', 'sim', 'a)', 'a.', 'b)', 'b.', 'c)', 'c.',
+        'd)', 'd.', 'ok', 'fatto', 'confermo', 'done', 'avanti', 'next', 'prosegui',
+        'continua',
+    )
+    # Free-form answers are anything longer than a short confirmation
+    is_freeform = not is_short_confirm and len(user_lower) > 3
+    
+    # ── Track alarm confirmation (user says "a"/"si" after STEP 0) ──
+    if state["alarm_code"] and state["step_number"] == 0 and not state["alarm_confirmed"]:
+        if is_short_confirm:
             state["alarm_confirmed"] = True
+            state["step_number"] = 1  # Auto-advance to STEP 1 (safety)
+            logger.info(f"[State {session_id}] Alarm confirmed, advancing to step 1")
     
-    # ── Track safety verification ──
-    if state["step_number"] == 1 and not state["safety_verified"]:
-        if user_lower in ('a', 'a)', 'a.'):
+    # ── Track safety verification (user says "a" after STEP 1) ──
+    elif state["step_number"] == 1 and not state["safety_verified"]:
+        if is_short_confirm:
             state["safety_verified"] = True
+            state["step_number"] = 2  # Auto-advance to STEP 2 (diagnosis)
+            logger.info(f"[State {session_id}] Safety verified, advancing to step 2")
+    
+    # ── Track step advancement for later steps ──
+    elif state["step_number"] >= 2:
+        # ANY user response (short confirm OR free-form observation) means
+        # the operator has completed/answered the current step → advance
+        if is_short_confirm or is_freeform:
+            state["step_number"] += 1
+            logger.info(f"[State {session_id}] Advancing to step {state['step_number']}")
     
     # ── Track findings from user free-form text ──
-    if len(user_msg) > 15 and user_lower not in ('a', 'b', 'c', 'd', 'si', 'no', 'ok'):
-        # Operator gave a detailed observation — store it
+    if is_freeform:
         finding = user_msg.strip()
-        if len(finding) > 10 and finding not in state["findings"]:
+        if finding not in state["findings"]:
             state["findings"].append(finding)
-            # Keep max 10 findings to avoid bloat
             if len(state["findings"]) > 10:
                 state["findings"] = state["findings"][-10:]
+
+
+def _process_assistant_output(session_id: str, assistant_msg: str):
+    """Process assistant output AFTER generating the response.
+    
+    Syncs step_number from what the model actually produced, and stores
+    a summary of the step for future context (prevents repetition).
+    Called AFTER the model generates a response.
+    """
+    import re
+    state = _get_session_state(session_id)
+    
+    # Strip <think>...</think> to get the visible answer only
+    clean_msg = assistant_msg
+    think_match = re.search(r'<think>.*?</think>', clean_msg, re.DOTALL)
+    if think_match:
+        clean_msg = clean_msg[think_match.end():].strip()
+    
+    # Sync step number from assistant's output (only advance, never go back)
+    step_match = re.search(r'STEP\s+(\d+)', clean_msg, re.IGNORECASE)
+    if step_match:
+        produced_step = int(step_match.group(1))
+        if produced_step > state["step_number"]:
+            state["step_number"] = produced_step
+            logger.info(f"[State {session_id}] Step synced to {produced_step} from assistant output")
+        
+        # Store a compact summary of what this step covered (first 200 chars)
+        # Extract the step title and first instruction line
+        step_title_match = re.search(
+            r'STEP\s+\d+\s*[—\-–]\s*(.+?)(?:\n|$)', clean_msg, re.IGNORECASE
+        )
+        step_title = step_title_match.group(1).strip() if step_title_match else ""
+        
+        # First meaningful line after the title (the instruction)
+        lines = [l.strip() for l in clean_msg.split('\n') if l.strip()]
+        instruction = lines[1] if len(lines) > 1 else ""
+        
+        summary = f"STEP {produced_step}: {step_title}"
+        if instruction:
+            summary += f" — {instruction[:120]}"
+        
+        # Avoid duplicate summaries
+        existing_steps = {s.split(':')[0].strip() for s in state["completed_steps"]}
+        step_key = f"STEP {produced_step}"
+        if step_key not in existing_steps:
+            state["completed_steps"].append(summary)
+            # Keep max 15 step summaries
+            if len(state["completed_steps"]) > 15:
+                state["completed_steps"] = state["completed_steps"][-15:]
 
 
 def _format_conversation_state(session_id: str) -> str:
     """Format the conversation state for prompt injection.
     
-    Returns a compact state summary that tells the LLM where we are
-    in the diagnostic flow.
+    Returns a compact state summary that tells the LLM where we are.
+    Two modes:
+    - REFERENCE: direct answers, no step flow
+    - DIAGNOSTIC: step-by-step alarm diagnosis
     """
     state = _get_session_state(session_id)
     
-    # If no alarm detected yet, return minimal state
-    if not state["alarm_code"]:
-        return "STATE: No alarm identified yet. Waiting for operator to describe the problem."
+    # ── REFERENCE MODE: direct answers ──
+    if state["mode"] == "reference" or (state["mode"] == "unknown" and not state["alarm_code"]):
+        return (
+            "MODE: REFERENCE (informational query)\n"
+            "The operator is asking a general question — NOT reporting an alarm.\n"
+            "Answer DIRECTLY and concisely. Do NOT use STEP numbers.\n"
+            "Do NOT start a diagnostic procedure.\n"
+            "If they ask about a component, motor, or technical detail, give the\n"
+            "specific data from the documentation (code, power, type, zone, etc.).\n"
+            "If they mention an alarm later, you will switch to DIAGNOSTIC mode."
+        )
     
-    parts = [f"ACTIVE ALARM: {state['alarm_code']}"]
+    # ── DIAGNOSTIC MODE: step-by-step ──
+    parts = [f"MODE: DIAGNOSTIC (alarm procedure)"]
+    parts.append(f"ACTIVE ALARM: {state['alarm_code']}")
     
     if state["category"]:
         parts.append(f"Category: {state['category']}")
@@ -292,12 +385,26 @@ def _format_conversation_state(session_id: str) -> str:
         parts.append(f"Zone: {state['zone']}")
     
     parts.append(f"Current step: {state['step_number']}")
-    parts.append(f"Alarm confirmed: {'Yes' if state['alarm_confirmed'] else 'No — confirm first'}")
-    parts.append(f"Safety verified: {'Yes' if state['safety_verified'] else 'No — verify before physical actions'}")
+    parts.append(f"Alarm confirmed: {'Yes' if state['alarm_confirmed'] else 'No — ask for confirmation'}")
+    parts.append(f"Safety verified: {'Yes' if state['safety_verified'] else 'No — must verify before physical actions'}")
     
     if state["findings"]:
-        findings_str = "; ".join(state["findings"][-5:])  # Last 5 findings
+        findings_str = "; ".join(state["findings"][-5:])
         parts.append(f"Operator findings so far: {findings_str}")
+    
+    # ── Completed steps summary (prevents repetition) ──
+    if state["completed_steps"]:
+        parts.append("COMPLETED STEPS (do NOT repeat these):")
+        for step_summary in state["completed_steps"]:
+            parts.append(f"  - {step_summary}")
+    
+    # ── Explicit instruction about what to do NEXT ──
+    if not state["alarm_confirmed"]:
+        parts.append(">>> NEXT ACTION: Present STEP 0 (identification). Ask operator to confirm the alarm.")
+    elif not state["safety_verified"]:
+        parts.append(">>> NEXT ACTION: Present STEP 1 (safety). Guide operator to put machine in MANUAL, verify zone is safe.")
+    elif state["step_number"] >= 2:
+        parts.append(f">>> NEXT ACTION: Present STEP {state['step_number']} (diagnosis). Give a NEW, DIFFERENT diagnostic action. NEVER repeat content from completed steps above.")
     
     if state["resolution_started"]:
         parts.append("Status: Resolution in progress")
@@ -372,18 +479,52 @@ class StatefulChatResponse(BaseModel):
 
 
 @router.get("/models")
-async def list_models(settings: SettingsDep):
-    """Returns available models list (OpenAI API compatible)"""
+async def list_models(settings: SettingsDep, pipeline: RAGPipelineDep):
+    """Returns available models list (OpenAI API compatible).
+    
+    Shows the currently active model (may differ from settings if hot-swapped).
+    """
+    active_model = pipeline.current_model
     return {
         "object": "list",
         "data": [
             {
-                "id": settings.OLLAMA_MODEL,
+                "id": active_model,
                 "object": "model",
                 "created": int(time.time()),
                 "owned_by": "aria-backend",
+                "active": True,
             }
         ],
+    }
+
+
+class ModelSwitchRequest(BaseModel):
+    """Request to switch the active LLM model at runtime."""
+    model: str  # e.g. "qwen3:30b-cloud", "qwen3-vl:235b-cloud"
+
+
+@router.get("/active-model")
+async def get_active_model(pipeline: RAGPipelineDep):
+    """Returns the currently active LLM model."""
+    return {
+        "model": pipeline.current_model,
+        "status": "active",
+    }
+
+
+@router.post("/active-model")
+async def switch_model(request: ModelSwitchRequest, pipeline: RAGPipelineDep):
+    """Hot-swap the LLM model without restarting the server.
+    
+    The change is immediate and affects all subsequent requests.
+    Previous chat sessions are preserved.
+    """
+    old_model = pipeline.switch_model(request.model)
+    return {
+        "previous_model": old_model,
+        "current_model": pipeline.current_model,
+        "status": "switched" if old_model != request.model else "unchanged",
     }
 
 
@@ -397,15 +538,18 @@ async def chat_completions(
     Main chat endpoint with server-side thread memory.
     Maintains full conversation history per session_id.
     """
-    model_used = settings.OLLAMA_MODEL
+    model_used = pipeline.current_model
     session_id = request.session_id or "default"
     
     # Build full message list from server-side thread + incoming
     full_messages = _build_full_messages(session_id, request.messages)
-    
-    # Get conversation state for this session
-    conversation_state = _format_conversation_state(session_id)
     user_msg = full_messages[-1].content
+    
+    # Process user input BEFORE generating response (updates state immediately)
+    _process_user_input(session_id, user_msg)
+    
+    # Get conversation state for this session (now reflects user's input)
+    conversation_state = _format_conversation_state(session_id)
     
     logger.info(f"[Thread {session_id}] Messages in thread: {len(full_messages)}, "
                 f"last user msg: {user_msg[:80]}...")
@@ -436,10 +580,10 @@ async def chat_completions(
             # relevant_images = _search_images_for_query(user_query)
             relevant_images = []
             
-            # Store assistant response in thread and update state
+            # Store assistant response in thread and sync step from output
             if assistant_response:
                 _append_to_thread(session_id, "assistant", assistant_response)
-                _update_session_state(session_id, user_msg, assistant_response)
+                _process_assistant_output(session_id, assistant_response)
             
             yield "data: [DONE]\n\n"
         
@@ -470,9 +614,9 @@ async def chat_completions(
             logger.error(f"Error parsing chunk: {exc}")
             continue
 
-    # Store assistant response in server-side thread and update state
+    # Store assistant response in server-side thread and sync step from output
     _append_to_thread(session_id, "assistant", full_response)
-    _update_session_state(session_id, user_msg, full_response)
+    _process_assistant_output(session_id, full_response)
     
     # Image search disabled for now
     # user_query = full_messages[-1].content
@@ -605,7 +749,10 @@ For alarm codes (F3046, F22070, F24053, etc.):
 
 ### FORMATTING RULES
 - No symbols, bold text, emojis, or file/manual references
-- Component codes without spaces (1022TC14 not 1022 tc14)
+- Component codes without spaces (816M2 not 816 m2)
+- NEVER invent component codes, part numbers, or any alphanumeric identifier.
+  Only use codes that appear in the retrieved documentation. If unsure, describe
+  the component by name/function instead of guessing a code.
 - Use language of the request
 - Always show reasoning before conclusions
 - Be concise and sequential"""

@@ -190,9 +190,25 @@ class RAGPipeline:
 
         If not provided, defaults are created from settings.
         """
-        # LLM configuration — disable thinking mode for Qwen3 models
+        self._current_model = settings.OLLAMA_MODEL
+        self._init_llm(self._current_model)
+
+        self.prompt = ChatPromptTemplate.from_template(RAG_SYSTEM_TEMPLATE)
+
+        # Storage and embedding - lazy initialization if not provided
+        self._vector_store = vector_store
+        self._embedder = embedder
+
+        logger.info(f"Initialized RAGPipeline with model: {self._current_model}")
+
+    def _init_llm(self, model_name: str):
+        """Initialize or re-initialize the LLM with the given model name.
+        
+        Args:
+            model_name: Ollama model identifier (e.g. 'qwen3-vl:235b-cloud').
+        """
         llm_kwargs = {
-            "model": settings.OLLAMA_MODEL,
+            "model": model_name,
             "base_url": settings.OLLAMA_HOST,
             "temperature": settings.TEMPERATURE,
         }
@@ -206,19 +222,36 @@ class RAGPipeline:
             }
         
         # Qwen3: enable thinking mode, limit output length
-        if "qwen3" in settings.OLLAMA_MODEL.lower():
+        if "qwen3" in model_name.lower():
             llm_kwargs["extra_body"] = {"options": {"num_predict": 4096}}
             llm_kwargs["reasoning"] = True
         
         self.llm = ChatOllama(**llm_kwargs)
+        self._current_model = model_name
 
-        self.prompt = ChatPromptTemplate.from_template(RAG_SYSTEM_TEMPLATE)
+    def switch_model(self, model_name: str) -> str:
+        """Hot-swap the LLM model at runtime without restarting.
+        
+        Args:
+            model_name: New Ollama model identifier.
+            
+        Returns:
+            The previous model name.
+        """
+        old_model = self._current_model
+        if model_name == old_model:
+            logger.info(f"Model already set to {model_name}, no change needed")
+            return old_model
+        
+        logger.info(f"Hot-swapping model: {old_model} → {model_name}")
+        self._init_llm(model_name)
+        logger.info(f"Model switched successfully: {model_name}")
+        return old_model
 
-        # Storage and embedding - lazy initialization if not provided
-        self._vector_store = vector_store
-        self._embedder = embedder
-
-        logger.info(f"Initialized RAGPipeline with model: {settings.OLLAMA_MODEL}")
+    @property
+    def current_model(self) -> str:
+        """Return the currently active model name."""
+        return self._current_model
 
     @property
     def vector_store(self) -> "BaseVectorStore":
@@ -259,12 +292,17 @@ class RAGPipeline:
         history_lines = []
         for msg in recent_messages:
             role = "User" if msg.role == "user" else "Assistant"
-            # Preserve line breaks for readability
             content = msg.content.strip()
             
-            # Increased limit for better context retention
-            if len(content) > 2000:
-                content = content[:2000] + "...[truncated]"
+            # Strip <think>...</think> blocks from assistant messages
+            # so the model only sees the actual response, not internal reasoning
+            if role == "Assistant" and "<think>" in content:
+                import re
+                content = re.sub(r'<think>.*?</think>\s*', '', content, flags=re.DOTALL).strip()
+            
+            # Truncate very long messages but keep enough for context
+            if len(content) > 1500:
+                content = content[:1500] + "...[truncated]"
             
             history_lines.append(f"{role}: {content}")
         
