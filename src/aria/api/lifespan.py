@@ -14,14 +14,12 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI
 
-from aria.chunking import RecursiveChunker
 from aria.chunking.base import BaseChunker
 from aria.core.config import settings
 from aria.core.logging import setup_logging
-from aria.embedding import OllamaEmbedder
 from aria.embedding.base import BaseEmbedder
+from aria.factory import create_chunker, create_embedder, create_vector_store
 from aria.rag.pipeline import RAGPipeline
-from aria.storage import ChromaVectorStore
 from aria.storage.base import BaseVectorStore
 
 logger = logging.getLogger(__name__)
@@ -66,7 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         # Initialize embedder first (used by vector store and RAG pipeline)
         logger.info("Initializing embedder...")
-        app_state.embedder = OllamaEmbedder()
+        app_state.embedder = create_embedder()
         logger.info(
             f"Embedder initialized: {app_state.embedder.model_name} "
             f"({app_state.embedder.dimensions} dimensions)"
@@ -74,7 +72,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         # Initialize chunker (used for ingestion)
         logger.info("Initializing chunker...")
-        app_state.chunker = RecursiveChunker()
+        app_state.chunker = create_chunker()
         logger.info(
             f"Chunker initialized: size={app_state.chunker.chunk_size}, "
             f"overlap={app_state.chunker.chunk_overlap}"
@@ -82,7 +80,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
         # Initialize vector store with embedder
         logger.info("Initializing vector store...")
-        app_state.vector_store = ChromaVectorStore(embedder=app_state.embedder)
+        app_state.vector_store = create_vector_store(embedder=app_state.embedder)
         logger.info(
             f"Vector store initialized: {app_state.vector_store.collection_name} "
             f"({app_state.vector_store.count()} documents)"

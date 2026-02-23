@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from typing import Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # BASE_DIR points to project root (src/aria/core/ is 3 levels down)
@@ -48,6 +48,31 @@ class Settings(BaseSettings):
 
     # LLM Parameters for RAG (0 = fully deterministic, no hallucination)
     TEMPERATURE: float = 0.0  # Zero temperature for fully deterministic, factual RAG responses
+
+    # ── Validators ──
+
+    @field_validator("OLLAMA_HOST")
+    @classmethod
+    def _validate_ollama_host(cls, v: str) -> str:
+        if not v.startswith(("http://", "https://")):
+            raise ValueError(f"OLLAMA_HOST must be an HTTP(S) URL, got: {v!r}")
+        return v.rstrip("/")
+
+    @field_validator("TEMPERATURE")
+    @classmethod
+    def _validate_temperature(cls, v: float) -> float:
+        if not 0.0 <= v <= 2.0:
+            raise ValueError(f"TEMPERATURE must be between 0.0 and 2.0, got: {v}")
+        return v
+
+    @field_validator("LOG_LEVEL")
+    @classmethod
+    def _validate_log_level(cls, v: str) -> str:
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        v_upper = v.upper()
+        if v_upper not in allowed:
+            raise ValueError(f"LOG_LEVEL must be one of {allowed}, got: {v!r}")
+        return v_upper
 
     @model_validator(mode="after")
     def normalize_paths(self) -> Self:

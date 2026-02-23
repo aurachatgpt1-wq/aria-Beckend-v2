@@ -20,23 +20,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _expand_query(query: str) -> str:
-    """Keep the original query - no expansion for alarm codes.
-    
-    Each alarm code is unique and needs exact matching.
-    Expansion was causing wrong retrievals (e.g., F3046 torque alarm 
-    getting confused with F2003 e-stop alarm).
-    
-    Args:
-        query: The original user query.
-        
-    Returns:
-        The original query unchanged.
-    """
-    # NO expansion - let semantic search find the exact alarm code
-    return query
-
-
 def _extract_alarm_code(query: str) -> str | None:
     """Extract alarm code from query if present.
     
@@ -857,7 +840,6 @@ class RAGPipeline:
             context_str = "\n\n---\n\n".join(context_parts)
         else:
             context_str = "[No relevant documentation found for this query. You MUST respond: 'I don't have this information in the available documentation.']"
-            retrieval_confidence = 0.0
 
         # 4. Create chain (no StrOutputParser — we need reasoning_content from chunks)
         chain = self.prompt | self.llm

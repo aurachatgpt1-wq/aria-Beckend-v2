@@ -234,6 +234,9 @@ class ChromaVectorStore(BaseVectorStore):
     ) -> list[SearchResult]:
         """Search using Maximal Marginal Relevance.
 
+        Fetches ``fetch_k`` candidates then iteratively selects ``k`` results
+        that balance relevance to the query with diversity among each other.
+
         Args:
             query_embedding: Query vector.
             k: Number of final results to return.
@@ -244,7 +247,6 @@ class ChromaVectorStore(BaseVectorStore):
         Returns:
             List of SearchResult objects with diverse results.
         """
-        # Use ChromaDB directly for MMR search
         try:
             results = self._chromadb_collection.query(
                 query_embeddings=[query_embedding],
@@ -256,23 +258,85 @@ class ChromaVectorStore(BaseVectorStore):
             if not results["documents"] or not results["documents"][0]:
                 return []
 
-            # Convert ChromaDB results to SearchResult
-            search_results = []
-            for i, doc in enumerate(results["documents"][0]):
-                distance = results["distances"][0][i] if results["distances"] else 0
-                score = 1.0 / (1.0 + distance)
+            docs = results["documents"][0]
+            metas = results["metadatas"][0] if results["metadatas"] else [{}] * len(docs)
+            dists = results["distances"][0] if results["distances"] else [0.0] * len(docs)
+            ids = results["ids"][0] if results["ids"] else [""] * len(docs)
+            embeddings = results["embeddings"][0] if results.get("embeddings") else None
 
+            # If embeddings unavailable, fall back to simple top-k
+            if embeddings is None:
+                search_results = []
+                for i, doc in enumerate(docs):
+                    score = 1.0 / (1.0 + dists[i])
+                    search_results.append(
+                        SearchResult(
+                            content=doc,
+                            metadata=dict(metas[i]) if metas else {},
+                            score=score,
+                            id=ids[i],
+                        )
+                    )
+                return sorted(search_results, key=lambda x: x.score, reverse=True)[:k]
+
+            # --- Real MMR selection ---
+            import numpy as np
+
+            query_vec = np.array(query_embedding)
+            candidate_vecs = np.array(embeddings)
+
+            # Cosine similarity of each candidate with the query
+            q_norm = np.linalg.norm(query_vec)
+            c_norms = np.linalg.norm(candidate_vecs, axis=1)
+            # Avoid division by zero
+            c_norms[c_norms == 0] = 1e-10
+            query_sims = (candidate_vecs @ query_vec) / (c_norms * q_norm) if q_norm else np.zeros(len(docs))
+
+            selected_indices: list[int] = []
+            remaining = list(range(len(docs)))
+
+            for _ in range(min(k, len(docs))):
+                best_idx = -1
+                best_score = -float("inf")
+
+                for idx in remaining:
+                    relevance = float(query_sims[idx])
+
+                    # Max similarity to already-selected docs
+                    if selected_indices:
+                        sel_vecs = candidate_vecs[selected_indices]
+                        sel_norms = np.linalg.norm(sel_vecs, axis=1)
+                        sel_norms[sel_norms == 0] = 1e-10
+                        sim_to_selected = (sel_vecs @ candidate_vecs[idx]) / (sel_norms * c_norms[idx])
+                        max_sim_selected = float(np.max(sim_to_selected))
+                    else:
+                        max_sim_selected = 0.0
+
+                    mmr_score = lambda_mult * relevance - (1 - lambda_mult) * max_sim_selected
+
+                    if mmr_score > best_score:
+                        best_score = mmr_score
+                        best_idx = idx
+
+                if best_idx == -1:
+                    break
+                selected_indices.append(best_idx)
+                remaining.remove(best_idx)
+
+            # Build results from selected indices
+            search_results = []
+            for idx in selected_indices:
+                score = 1.0 / (1.0 + dists[idx])
                 search_results.append(
                     SearchResult(
-                        content=doc,
-                        metadata=dict(results["metadatas"][0][i]) if results["metadatas"] else {},
+                        content=docs[idx],
+                        metadata=dict(metas[idx]) if metas else {},
                         score=score,
-                        id=results["ids"][0][i] if results["ids"] else "",
+                        id=ids[idx],
                     )
                 )
 
-            # Return top k results (simple sorting, not full MMR)
-            return sorted(search_results, key=lambda x: x.score, reverse=True)[:k]
+            return search_results
 
         except Exception as e:
             logger.error(f"Error in MMR search: {e}")

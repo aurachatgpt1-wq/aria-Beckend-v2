@@ -7,8 +7,6 @@ from pydantic import BaseModel
 from fastapi import APIRouter
 
 from aria.api.dependencies import RAGPipelineDep, SettingsDep
-from aria.core.config import settings
-from langchain_ollama import ChatOllama
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -102,12 +100,8 @@ async def analyze_alarm(
     # Format context
     context_str = "\n\n---\n\n".join([r.content for r in results])
     
-    # Generate structured response using LLM
-    llm = ChatOllama(
-        base_url=settings.OLLAMA_HOST,
-        model=pipeline.current_model,
-        temperature=0.1,
-    )
+    # Reuse pipeline's LLM (preserves cloud auth, thinking mode config, etc.)
+    llm = pipeline.llm
     
     prompt = DIAGNOSTICS_PROMPT.format(context=context_str, alarm_code=normalized)
     
@@ -227,12 +221,8 @@ async def branch_diagnostics(
     
     context_str = "\n\n---\n\n".join([r.content for r in results]) if results else "No specific documentation found."
     
-    # Generate branch steps
-    llm = ChatOllama(
-        base_url=settings.OLLAMA_HOST,
-        model=pipeline.current_model,
-        temperature=0.2,
-    )
+    # Reuse pipeline's LLM
+    llm = pipeline.llm
     
     prompt = BRANCH_PROMPT.format(
         alarm_code=request.alarm_code,
