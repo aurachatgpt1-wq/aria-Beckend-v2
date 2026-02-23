@@ -30,6 +30,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 2. TRAINO FORNO — MOTORIZZAZIONE CATENA PIETRE
 
 ### 100M2 — Motore Catena Pietre Forno
+- **Inverter:** 100U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M0201 (Lotto 2)
 - **Descrizione IT:** Gruppo di traino motorizzazione
 - **Descrizione EN:** Oven Stones Chain Motor
@@ -54,6 +55,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 3. SPAZZOLA AL TRAINO (Lotto 3)
 
 ### 102M2 — Motore Spazzola Pietre
+- **Inverter:** 102U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M0301 (Lotto 3)
 - **Descrizione IT:** Spazzola al traino — spazzola
 - **Descrizione EN:** Oven Stones Brush Motor
@@ -64,6 +66,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Ordine:** 1/206/2024
 
 ### 104M2 — Motore Nastro Spazzola
+- **Inverter:** 104U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M0302 (Lotto 3)
 - **Descrizione IT:** Spazzola al traino — nastro
 - **Descrizione EN:** Oven Cleaning Brush Belt
@@ -87,6 +90,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 4. VENTILATORI ESTRAZIONE VAPORI (UMIDITÀ)
 
 ### 106M2 — Ventilatore Estrazione Vapori Zona 1
+- **Inverter:** 106U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M5301 (Lotto 53)
 - **Descrizione IT:** Estrazione vapori
 - **Descrizione EN:** Oven Zone 1 Humidity Extraction Fan
@@ -97,6 +101,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Ordine:** 1/160/2024
 
 ### 108M2 — Ventilatore Estrazione Vapori Zona 2
+- **Inverter:** 108U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M5302 (Lotto 53)
 - **Descrizione IT:** Estrazione vapori
 - **Descrizione EN:** Oven Zone 2 Humidity Extraction Fan
@@ -107,6 +112,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Ordine:** 1/160/2024
 
 ### 110M2 — Ventilatore Estrazione Vapori Zona 4
+- **Inverter:** 110U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M5303 (Lotto 53)
 - **Descrizione IT:** Estrazione vapori
 - **Descrizione EN:** Oven Zone 4 Humidity Extraction Fan
@@ -121,6 +127,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 5. TURBOLENZA FORNO
 
 ### 112M2 — Ventilatore Turbolenza Zona 6
+- **Inverter:** 112U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M5601 (Lotto 56)
 - **Descrizione IT:** Turbolenza
 - **Descrizione EN:** Oven Zone 6 Turbulence
@@ -160,6 +167,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 7. VENTILATORI RICIRCOLO FUMI
 
 ### 114M2 — Ventilatore Ricircolo Fumi Zona 1
+- **Inverter:** 114U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M6301 (Lotto 63)
 - **Descrizione IT:** Ricircolo fumi zona 1
 - **Descrizione EN:** Oven Zone 1 Recirculation Fan
@@ -172,6 +180,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 4 poli!
 
 ### 116M2 — Ventilatore Ricircolo Fumi Zona 3
+- **Inverter:** 116U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M6401 (Lotto 64)
 - **Descrizione IT:** Ricircolo fumi zona 3
 - **Descrizione EN:** Oven Zone 3 Recirculation Fan
@@ -215,12 +224,14 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 9. ZONA CARICO FORNO (ENFORNADOR)
 
 ### 118M2 — Rullo Accompagnamento Carico Forno
+- **Inverter:** 118U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M11001 (Lotto 110)
 - **Descrizione IT:** Rullo accompagnamento carico forno
 - **Descrizione EN:** Oven Loader Accompanying Roller
 - **Taglia inverter:** 0.75 kW
 
 ### 764M2 — Trasporto Ricevimento Prodotto (Junction Box +JB2)
+- **Servo drive:** 764U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11101 (Lotto 111)
 - **Descrizione IT:** Trasporto ricevimento prodotto
 - **Descrizione EN:** Oven Loader Intermediate Belt
@@ -241,6 +252,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 14.7 Nm — braccio di reazione — connettore M23 (SD1) — MOVILINK DDI — encoder AZ2Z — Olio alimentare CLP PG-460-NSF-H1 — 1.25 L OA — 17 kg
 
 ### 120M2 — Rulliera Ortogonale Carico Forno
+- **Inverter:** 120U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M11201 (Lotto 112)
 - **Descrizione IT:** Trasporto ortogonale carico forno — rulliera
 - **Descrizione EN:** Oven Loader Infeed Roller Conveyor
@@ -259,6 +271,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Ordine:** 1/304/2024
 
 ### 766M2 — Catena a Pioli Carico Forno (Junction Box +JB2)
+- **Servo drive:** 766U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11202 (Lotto 112)
 - **Descrizione IT:** Trasporto ortogonale carico forno — pioli
 - **Descrizione EN:** Oven Loader Infeed Peg Chain
@@ -279,6 +292,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 4.9 Nm — braccio di reazione — connettore M23 (SD1) — MOVILINK DDI — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 2.2 L
 
 ### 122M2 — Rulliera Ricevimento Pianali
+- **Inverter:** 122U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M11301 (Lotto 113)
 - **Descrizione IT:** Trasporto ricevimento pianali — rulliera
 - **Descrizione EN:** Oven Loader Outfeed Roller Conveyor
@@ -297,6 +311,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Ordine:** 1/304/2024
 
 ### 768M2 — Catena a Pioli Ricevimento Pianali (Junction Box +JB2)
+- **Servo drive:** 768U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11302 (Lotto 113)
 - **Descrizione IT:** Trasporto ricevimento pianali — pioli
 - **Descrizione EN:** Oven Loader Outfeed Peg Chain
@@ -317,6 +332,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 4.9 Nm — braccio di reazione — connettore M23 (SD1) — MOVILINK DDI — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 2.2 L
 
 ### 770M2 — Pala Prelievo — Movimento Carro (Junction Box +JB2)
+- **Servo drive:** 770U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11401 (Lotto 114)
 - **Descrizione IT:** Pala prelievo — movimento carro — motorizzazione
 - **Descrizione EN:** Oven Loader Wing FWD/BWD Movement
@@ -338,6 +354,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 6.5 Nm — connettore M23 (SD1) — MOVILINK DDI — freno BZ1 (400V 12 Nm) — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 0.95 L OA — 24 kg
 
 ### 772M2 — Pala Prelievo — Nastro (Junction Box +JB2)
+- **Servo drive:** 772U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11402 (Lotto 114)
 - **Descrizione IT:** Pala prelievo — prelievo — motorizzazione nastro
 - **Descrizione EN:** Oven Loader Wing Belt Movement
@@ -358,6 +375,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 6.5 Nm — connettore M23 (SD1) — MOVILINK DDI — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 2.2 L OA — 33 kg
 
 ### 774M2 — Pala Prelievo — Alto/Basso (Junction Box +JB2)
+- **Servo drive:** 774U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11403 (Lotto 114)
 - **Descrizione IT:** Pala prelievo — alto basso prelievo
 - **Descrizione EN:** Oven Loader Wing UP/DOWN Movement
@@ -379,6 +397,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 14 Nm — connettore M23 (SD1) — MOVILINK DDI — freno BZ1 (400V 17 Nm) — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 0.95 L OA — 45 kg
 
 ### 124M2 — Pala Prelievo — Retina Accompagnamento
+- **Inverter:** 124U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M11404 (Lotto 114 → sostituito con Lotto 125)
 - **Descrizione IT:** Pala prelievo — retina accompagnamento
 - **Descrizione EN:** Oven Loader Wing Wiremesh
@@ -408,6 +427,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 ## 10. ZONA SCARICO FORNO (DESENFORNADOR)
 
 ### 814M2 — Trasporto Scarico Forno (Junction Box +JB3)
+- **Servo drive:** 814U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11501 (Lotto 115)
 - **Descrizione IT:** Trasporto scarico forno
 - **Descrizione EN:** Oven Unloader Intermediate Belt
@@ -429,6 +449,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Revisione:** 2024-09-03 — cambiato diametro pignone (era 81) (revisore AG)
 
 ### 816M2 — Strappo Scarico — Movimento Carro (Junction Box +JB3)
+- **Servo drive:** 816U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11601 (Lotto 116)
 - **Descrizione IT:** Strappo scarico forno — movimento carro
 - **Descrizione EN:** Oven Unloader Reciprocator
@@ -449,6 +470,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 14 Nm — connettore M23 (SD1) — MOVILINK DDI — freno BZ1 (400V 17 Nm) — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 0.8 L OA — 34.5 kg
 
 ### 818M2 — Strappo Scarico — Nastro (Junction Box +JB3)
+- **Servo drive:** 818U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11602 (Lotto 116)
 - **Descrizione IT:** Strappo scarico forno — nastro
 - **Descrizione EN:** Oven Unloader Reciprocator Belt
@@ -468,6 +490,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 4.9 Nm — connettore M23 (SD1) — MOVILINK DDI — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 0.8 L OA — 24.9 kg
 
 ### 820M2 — Strappo Scarico — Alto/Basso Penna (Junction Box +JB3)
+- **Servo drive:** 820U2 — SEW MCX91A (Profinet + MOVILINK DDI)
 - **Posizione meccanica:** #M11603 (Lotto 116)
 - **Descrizione IT:** Strappo scarico forno — alto basso penna
 - **Descrizione EN:** Oven Unloader Reciprocator Belt UP/DOWN Movement
@@ -488,6 +511,7 @@ Documento di riferimento per tutti i motori, attuatori, bruciatori, ventilatori 
 - **Note:** 2.7 Nm — connettore M23 (SD1) — MOVILINK DDI — freno BZ05 (400V 3.2 Nm) — encoder AZ2Z — PT1000 — Olio alimentare CLP PG-460-NSF-H1 — 1.25 L OA — 20 kg
 
 ### 126M2 — Stella Scarico Forno
+- **Inverter:** 126U1 — Siemens G120C (Profinet)
 - **Posizione meccanica:** #M12101 (Lotto 117)
 - **Descrizione IT:** Stella scarico forno
 - **Descrizione EN:** Oven Unloader Discharging Star

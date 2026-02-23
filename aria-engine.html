@@ -596,6 +596,50 @@
             color: rgba(255, 255, 255, 0.6);
         }
 
+        /* Per-message rating bar */
+        .msg-rating {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .msg-rating-label {
+            font-size: 10px;
+            color: #6b7280;
+            margin-right: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .msg-rating-star {
+            background: none;
+            border: none;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 2px;
+            color: #4b5563;
+            transition: color 0.12s, transform 0.12s;
+            line-height: 1;
+        }
+
+        .msg-rating-star:hover {
+            color: #f59e0b;
+            transform: scale(1.2);
+        }
+
+        .msg-rating-star.active {
+            color: #f59e0b;
+        }
+
+        .msg-rating-value {
+            font-size: 10px;
+            color: #9ca3af;
+            margin-left: 4px;
+        }
+
         /* Thinking block — ChatGPT style: open while streaming, collapses when done */
         .thinking-block {
             margin-bottom: 10px;
@@ -755,6 +799,50 @@
         .send-btn:disabled {
             opacity: 0.4;
             cursor: not-allowed;
+        }
+
+        /* Chat action bar */
+        .chat-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 6px 16px;
+            background: #13141b;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .chat-action-btn {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.04);
+            color: #9ca3af;
+            font-size: 11.5px;
+            font-family: inherit;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .chat-action-btn:hover {
+            background: rgba(255,255,255,0.08);
+            color: #e5e7eb;
+            border-color: rgba(255,255,255,0.2);
+        }
+
+        .chat-action-btn.save-btn:hover {
+            background: rgba(34,197,94,0.1);
+            color: #22c55e;
+            border-color: rgba(34,197,94,0.3);
+        }
+
+        .chat-action-btn.save-btn.saved {
+            background: rgba(34,197,94,0.15);
+            color: #22c55e;
+            border-color: rgba(34,197,94,0.3);
         }
 
         /* ===================== DIAGNOSTICS TAB ===================== */
@@ -1246,6 +1334,90 @@
             cursor: not-allowed;
         }
 
+        /* Rating Modal */
+        .rating-stars {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .rating-star {
+            background: none;
+            border: 2px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            width: 48px;
+            height: 48px;
+            font-size: 22px;
+            font-weight: 700;
+            color: #6b7280;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .rating-star:hover {
+            border-color: #f59e0b;
+            color: #f59e0b;
+            background: rgba(245,158,11,0.1);
+        }
+
+        .rating-star.selected {
+            border-color: #f59e0b;
+            color: #f59e0b;
+            background: rgba(245,158,11,0.15);
+        }
+
+        .rating-label {
+            text-align: center;
+            color: #9ca3af;
+            font-size: 12px;
+            margin-top: -8px;
+            margin-bottom: 12px;
+            min-height: 18px;
+        }
+
+        .rating-notes {
+            width: 100%;
+            background: #22232e;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 10px;
+            padding: 12px;
+            font-size: 13px;
+            color: #e5e7eb;
+            resize: vertical;
+            min-height: 60px;
+            outline: none;
+            font-family: inherit;
+            margin-bottom: 16px;
+        }
+
+        .rating-notes::placeholder {
+            color: #4b5563;
+        }
+
+        .rating-notes:focus {
+            border-color: #f59e0b;
+            box-shadow: 0 0 0 2px rgba(245,158,11,0.15);
+        }
+
+        .modal-btn-save {
+            background: #22c55e;
+            border: none;
+            color: #fff;
+        }
+
+        .modal-btn-save:hover {
+            background: #16a34a;
+        }
+
+        .modal-btn-save:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .hidden {
             display: none !important;
         }
@@ -1329,6 +1501,16 @@
 
         <!-- ===================== CHAT TAB ===================== -->
         <div class="tab-content active" id="chatTab">
+            <div class="chat-actions">
+                <button class="chat-action-btn" onclick="newChat()" title="Nuova conversazione">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Nuova Chat
+                </button>
+                <button class="chat-action-btn save-btn" id="saveTestBtn" onclick="saveTest()" title="Salva conversazione come test">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    Salva Test
+                </button>
+            </div>
             <div class="messages-area" id="messagesArea">
                 <div class="message assistant">
                     <div class="message-label">AriA</div>
@@ -1441,6 +1623,38 @@
             <div id="lightboxCaption" class="lightbox-caption"></div>
         </div>
 
+    <!-- Rating Modal -->
+    <div id="ratingModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title" style="color: #f59e0b;">
+                    <span>&#9733;</span>
+                    Valuta Conversazione
+                </div>
+                <button class="modal-close" onclick="closeRatingModal()">×</button>
+            </div>
+            <div class="rating-stars" id="ratingStars">
+                <button class="rating-star" data-value="1" onclick="setRating(1)">1</button>
+                <button class="rating-star" data-value="2" onclick="setRating(2)">2</button>
+                <button class="rating-star" data-value="3" onclick="setRating(3)">3</button>
+                <button class="rating-star" data-value="4" onclick="setRating(4)">4</button>
+                <button class="rating-star" data-value="5" onclick="setRating(5)">5</button>
+            </div>
+            <div class="rating-label" id="ratingLabel">Seleziona una valutazione</div>
+            <textarea
+                id="ratingNotes"
+                class="rating-notes"
+                placeholder="Note opzionali (es. 'Buon ragionamento causale', 'Ha saltato un passaggio')..."
+            ></textarea>
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-cancel" onclick="closeRatingModal()">Annulla</button>
+                <button id="submitRatingBtn" class="modal-btn modal-btn-save" onclick="submitRating()" disabled>
+                    Salva Test
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Issue Modal -->
     <div id="issueModal" class="modal-overlay hidden">
         <div class="modal-content">
@@ -1470,12 +1684,35 @@
     </div>
 
     <script>
-        // Configuration
-        const API_BASE = 'http://127.0.0.1:8000';
-        const API_CHAT = `${API_BASE}/v1/chat/completions`;
-        const API_DIAGNOSTICS = `${API_BASE}/v1/diagnostics`;
-        const API_BRANCH = `${API_BASE}/v1/diagnostics/branch`;
-        const API_MODEL = `${API_BASE}/v1/active-model`;
+        // Configuration - Dynamic port auto-discovery
+        const CANDIDATE_PORTS = [8000, 8001, 8002, 8080, 8081];
+        let API_BASE = `http://${window.location.hostname || '127.0.0.1'}:8000`;
+        let API_CHAT = `${API_BASE}/v1/chat/completions`;
+        let API_DIAGNOSTICS = `${API_BASE}/v1/diagnostics`;
+        let API_BRANCH = `${API_BASE}/v1/diagnostics/branch`;
+        let API_MODEL = `${API_BASE}/v1/active-model`;
+
+        function updateApiUrls(base) {
+            API_BASE = base;
+            API_CHAT = `${base}/v1/chat/completions`;
+            API_DIAGNOSTICS = `${base}/v1/diagnostics`;
+            API_BRANCH = `${base}/v1/diagnostics/branch`;
+            API_MODEL = `${base}/v1/active-model`;
+            console.log(`[AriA] Connected to API at ${base}`);
+        }
+
+        async function discoverApiPort() {
+            const host = window.location.hostname || '127.0.0.1';
+            for (const port of CANDIDATE_PORTS) {
+                const base = `http://${host}:${port}`;
+                try {
+                    const r = await fetch(`${base}/v1/active-model`, { signal: AbortSignal.timeout(1500) });
+                    if (r.ok) { updateApiUrls(base); return true; }
+                } catch(_) {}
+            }
+            console.warn('[AriA] No API server found on candidate ports:', CANDIDATE_PORTS);
+            return false;
+        }
 
         // ===== Model Selector =====
         let currentModel = '';
@@ -1543,8 +1780,8 @@
             document.getElementById('modelBadge').classList.remove('open');
         });
 
-        // Load active model on page load
-        loadActiveModel();
+        // Discover API port dynamically, then load active model
+        discoverApiPort().then(() => loadActiveModel());
 
         // Tab state
         let currentTab = 'chat';
@@ -1725,9 +1962,11 @@
                         finalHtml += `<div class="thinking-separator"></div>`;
                     }
                     finalHtml += formatChatMessage(finalAnswer);
+                    const msgIndex = chatMessages.length;
+                    finalHtml += createMsgRatingBar(msgIndex);
                     messageDiv.innerHTML = '<div class="message-label">AriA</div>' + finalHtml;
                     messagesArea.scrollTop = messagesArea.scrollHeight;
-                    chatMessages.push({ role: 'assistant', content: finalAnswer });
+                    chatMessages.push({ role: 'assistant', content: finalAnswer, rating: 0 });
                 } else {
                     addChatMessage('assistant', 'Errore di connessione al server.');
                 }
@@ -1767,6 +2006,29 @@
             
             messagesArea.appendChild(messageDiv);
             messagesArea.scrollTop = messagesArea.scrollHeight;
+        }
+
+        function createMsgRatingBar(msgIndex) {
+            return `<div class="msg-rating" id="msgRating_${msgIndex}">
+                <span class="msg-rating-label">Valuta:</span>
+                <button class="msg-rating-star" onclick="rateMsgResponse(${msgIndex}, 1)">&#9733;</button>
+                <button class="msg-rating-star" onclick="rateMsgResponse(${msgIndex}, 2)">&#9733;</button>
+                <button class="msg-rating-star" onclick="rateMsgResponse(${msgIndex}, 3)">&#9733;</button>
+                <button class="msg-rating-star" onclick="rateMsgResponse(${msgIndex}, 4)">&#9733;</button>
+                <button class="msg-rating-star" onclick="rateMsgResponse(${msgIndex}, 5)">&#9733;</button>
+                <span class="msg-rating-value"></span>
+            </div>`;
+        }
+
+        function rateMsgResponse(msgIndex, value) {
+            chatMessages[msgIndex].rating = value;
+            const bar = document.getElementById('msgRating_' + msgIndex);
+            if (!bar) return;
+            const stars = bar.querySelectorAll('.msg-rating-star');
+            stars.forEach((s, i) => s.classList.toggle('active', i < value));
+            const label = bar.querySelector('.msg-rating-value');
+            const labels = {1:'Scarso', 2:'Insufficiente', 3:'Sufficiente', 4:'Buono', 5:'Eccellente'};
+            label.textContent = `${value}/5 - ${labels[value]}`;
         }
 
         function formatChatMessage(content) {
@@ -2239,8 +2501,105 @@
             document.getElementById('lightboxImg').src = '';
         }
 
+        // ===================== NEW CHAT / SAVE TEST =====================
+        function newChat() {
+            chatSessionId = generateSessionId();
+            chatMessages = [];
+            const messagesArea = document.getElementById('messagesArea');
+            messagesArea.innerHTML = `
+                <div class="message assistant">
+                    <div class="message-label">AriA</div>
+                    Ciao! Sono AriA, il tuo assistente per la manutenzione dei forni BKR-G-L 4000x32. Come posso aiutarti?
+                </div>
+            `;
+            const saveBtn = document.getElementById('saveTestBtn');
+            saveBtn.classList.remove('saved');
+            saveBtn.innerHTML = `
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Salva Test
+            `;
+            document.getElementById('chatInput').focus();
+        }
+
+        let selectedRating = 0;
+        const ratingLabels = {
+            1: 'Scarso — Risposte inadeguate',
+            2: 'Insufficiente — Alcuni problemi',
+            3: 'Sufficiente — Nella media',
+            4: 'Buono — Ragionamento solido',
+            5: 'Eccellente — Diagnosi esperta'
+        };
+
+        function saveTest() {
+            if (chatMessages.length === 0) {
+                alert('Nessun messaggio da salvare.');
+                return;
+            }
+            selectedRating = 0;
+            document.querySelectorAll('.rating-star').forEach(s => s.classList.remove('selected'));
+            document.getElementById('ratingLabel').textContent = 'Seleziona una valutazione';
+            document.getElementById('ratingNotes').value = '';
+            document.getElementById('submitRatingBtn').disabled = true;
+            document.getElementById('ratingModal').classList.remove('hidden');
+        }
+
+        function setRating(value) {
+            selectedRating = value;
+            document.querySelectorAll('.rating-star').forEach(s => {
+                s.classList.toggle('selected', parseInt(s.dataset.value) <= value);
+            });
+            document.getElementById('ratingLabel').textContent = ratingLabels[value];
+            document.getElementById('submitRatingBtn').disabled = false;
+        }
+
+        function closeRatingModal() {
+            document.getElementById('ratingModal').classList.add('hidden');
+        }
+
+        async function submitRating() {
+            const notes = document.getElementById('ratingNotes').value.trim();
+            closeRatingModal();
+
+            const saveBtn = document.getElementById('saveTestBtn');
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = 'Salvataggio...';
+
+            try {
+                const response = await fetch(`${API_BASE}/v1/chat/export`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: chatSessionId,
+                        messages: chatMessages,
+                        model: currentModel,
+                        rating: selectedRating,
+                        notes: notes
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    saveBtn.classList.add('saved');
+                    saveBtn.innerHTML = `
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        Salvato: ${data.filename}
+                    `;
+                } else {
+                    alert('Errore nel salvataggio del test.');
+                    saveBtn.innerHTML = 'Salva Test';
+                }
+            } catch (error) {
+                alert('Errore di connessione: ' + error.message);
+                saveBtn.innerHTML = 'Salva Test';
+            }
+
+            saveBtn.disabled = false;
+        }
+
         // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            await discoverApiPort();
+            await loadActiveModel();
             document.getElementById('chatInput').focus();
             loadAllDrawings();
         });

@@ -197,6 +197,53 @@ def _build_image_block(images: list) -> str:
 _thread_store: Dict[str, List[dict]] = {}
 MAX_THREAD_MESSAGES = 100  # Max messages per thread
 
+# ===================== CONVERSATION MANAGERS =====================
+# (Removed: /chat/stateful endpoint unified into /chat/completions)
+
+# ===================== DRIVE LOOKUP =====================
+# Motor TAG → (drive TAG, drive type, fault format, brake info)
+_DRIVE_LOOKUP = {
+    # VFD Siemens G120C — fault codes Fxxxx (4 digits)
+    "100M2": ("100U1", "Siemens G120C", "Fxxxx (4 cifre, es. F0001)", None),
+    "102M2": ("102U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "104M2": ("104U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "106M2": ("106U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "108M2": ("108U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "110M2": ("110U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "112M2": ("112U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "114M2": ("114U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "116M2": ("116U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "118M2": ("118U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "120M2": ("120U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "122M2": ("122U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "124M2": ("124U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    "126M2": ("126U1", "Siemens G120C", "Fxxxx (4 cifre)", None),
+    # Servo SEW MOVI-C MCX91A — fault codes Fxx (2 digits)
+    "764M2": ("764U2", "SEW MCX91A", "Fxx (2 cifre, es. F01)", None),
+    "766M2": ("766U2", "SEW MCX91A", "Fxx (2 cifre)", None),
+    "768M2": ("768U2", "SEW MCX91A", "Fxx (2 cifre)", None),
+    "770M2": ("770U2", "SEW MCX91A", "Fxx (2 cifre)", "BZ1 12Nm"),
+    "772M2": ("772U2", "SEW MCX91A", "Fxx (2 cifre)", None),
+    "774M2": ("774U2", "SEW MCX91A", "Fxx (2 cifre)", "BZ1 17Nm"),
+    "814M2": ("814U2", "SEW MCX91A", "Fxx (2 cifre)", None),
+    "816M2": ("816U2", "SEW MCX91A", "Fxx (2 cifre, es. F01)", "BZ1 17Nm"),
+    "818M2": ("818U2", "SEW MCX91A", "Fxx (2 cifre)", None),
+    "820M2": ("820U2", "SEW MCX91A", "Fxx (2 cifre)", "BZ05 3.2Nm"),
+}
+
+
+def _lookup_drive_for_motor(motor_tag: str) -> str | None:
+    """Look up drive info for a motor TAG. Returns a compact one-liner."""
+    info = _DRIVE_LOOKUP.get(motor_tag)
+    if not info:
+        return None
+    drive_tag, drive_type, fault_fmt, brake = info
+    line = f"Motor {motor_tag} → Drive {drive_tag} ({drive_type}), fault codes: {fault_fmt}"
+    if brake:
+        line += f", FRENO: {brake} (verificare SEMPRE stato freno)"
+    return line
+
+
 # ===================== CONVERSATION STATE TRACKING =====================
 # Tracks diagnostic state per session (alarm, step, safety, etc.)
 _session_state: Dict[str, dict] = {}
@@ -217,6 +264,27 @@ def _get_session_state(session_id: str) -> dict:
             "findings": [],             # what operator has reported so far
             "resolution_started": False, # have we begun fixing?
             "completed_steps": [],      # summary of what was done at each step
+            "active_motor": None,       # detected motor TAG (e.g. "816M2")
+            "active_drive_info": None,  # resolved drive info string
+            # ── MACHINE STATE (persistent across conversation) ──
+            "brake_status": None,       # None/"ok"/"stuck"/"not_releasing"/"unknown"
+            "obstruction_detected": None, # None/True/False
+            "obstruction_removed": None,  # None/True/False
+            "reset_done": False,          # drive/alarm reset performed
+            "drive_fault_code": None,     # actual fault code read (e.g. "F01", "F0003")
+            "drive_fault_cleared": False, # fault cleared after fix
+            "manual_test_result": None,   # None/"ok"/"blocked"/"heavy"/"noises"
+            "auto_test_result": None,     # None/"ok"/"fail"/"alarm_returns"
+            "lubrication_checked": False, # lubrication verified
+            "coupling_checked": False,    # giunto/cinghia verified
+            "wiring_checked": False,      # motor wiring/connections verified
+            # ── CONFIRMED ACTIONS (anti-repetition) ──
+            "confirmed_actions": [],      # list of action strings confirmed done
+            # ── STEP TRACKING (repetition detection) ──
+            "step_numbers_produced": [],   # every STEP N the model produced (inc. repeats)
+            # ── ROOT CAUSE (operator found the problem) ──
+            "root_cause_found": False,     # operator explicitly reported root cause
+            "root_cause_description": None, # short description of what they found
         }
     return _session_state[session_id]
 
@@ -277,23 +345,20 @@ def _process_user_input(session_id: str, user_msg: str):
     if state["alarm_code"] and state["step_number"] == 0 and not state["alarm_confirmed"]:
         if is_short_confirm:
             state["alarm_confirmed"] = True
-            state["step_number"] = 1  # Auto-advance to STEP 1 (safety)
-            logger.info(f"[State {session_id}] Alarm confirmed, advancing to step 1")
+            state["step_number"] = 1  # Soft auto-increment: 0 → 1
+            logger.info(f"[State {session_id}] Alarm confirmed, step → 1")
     
     # ── Track safety verification (user says "a" after STEP 1) ──
-    elif state["step_number"] == 1 and not state["safety_verified"]:
+    elif state["step_number"] <= 1 and not state["safety_verified"]:
         if is_short_confirm:
             state["safety_verified"] = True
-            state["step_number"] = 2  # Auto-advance to STEP 2 (diagnosis)
-            logger.info(f"[State {session_id}] Safety verified, advancing to step 2")
+            state["step_number"] = 2  # Soft auto-increment: 1 → 2
+            logger.info(f"[State {session_id}] Safety verified, step → 2")
     
-    # ── Track step advancement for later steps ──
-    elif state["step_number"] >= 2:
-        # ANY user response (short confirm OR free-form observation) means
-        # the operator has completed/answered the current step → advance
-        if is_short_confirm or is_freeform:
-            state["step_number"] += 1
-            logger.info(f"[State {session_id}] Advancing to step {state['step_number']}")
+    # ── For step >= 2: NO auto-increment ──
+    # The LLM decides whether to advance, stay, or pivot.
+    # _process_assistant_output() syncs step_number from the model's output.
+    # This restores adaptive reasoning — the model is not forced forward.
     
     # ── Track findings from user free-form text ──
     if is_freeform:
@@ -302,13 +367,158 @@ def _process_user_input(session_id: str, user_msg: str):
             state["findings"].append(finding)
             if len(state["findings"]) > 10:
                 state["findings"] = state["findings"][-10:]
+    
+    # ── Extract MACHINE STATE from user input ──
+    _extract_machine_state(state, user_lower, user_msg)
+    
+    # ── Detect motor TAG from user message (if not yet known) ──
+    if not state.get("active_motor"):
+        motor_tags = _extract_motor_tags(user_msg)
+        for tag in motor_tags:
+            drive_info = _lookup_drive_for_motor(tag)
+            if drive_info:
+                state["active_motor"] = tag
+                state["active_drive_info"] = drive_info
+                logger.info(f"[State {session_id}] Motor from user input: {tag} → {drive_info}")
+                break
+
+
+def _extract_machine_state(state: dict, user_lower: str, user_raw: str):
+    """Extract machine state signals from user input.
+
+    Detects operator confirmations about physical checks, test results,
+    and fault statuses.  Updates ``state`` dict in-place and appends to
+    ``confirmed_actions`` for anti-repetition.
+    """
+    import re
+
+    # ── Brake status ──
+    brake_ok_patterns = (
+        r'freno\s+(ok|libero|rilascia|funziona|si\s+rilascia|apre)',
+        r'brake\s+(ok|release|free|works)',
+        r'freno\s+(si\s+)?sblocca',
+    )
+    brake_bad_patterns = (
+        r'freno\s+(bloccato|non\s+rilascia|non\s+si\s+apre|non\s+sblocca|duro|stuck)',
+        r'brake\s+(stuck|not\s+releas|blocked|locked)',
+        r'freno\s+non\s+(ok|funziona)',
+    )
+    for pat in brake_ok_patterns:
+        if re.search(pat, user_lower):
+            state["brake_status"] = "ok"
+            _confirm_action(state, "brake_check_ok")
+            break
+    for pat in brake_bad_patterns:
+        if re.search(pat, user_lower):
+            state["brake_status"] = "stuck"
+            _confirm_action(state, "brake_check_stuck")
+            break
+
+    # ── Obstruction / blocco meccanico ──
+    if re.search(r'(ostruzion|bloccato|incastr|inceppat|materiale\s+blocc|jamm|obstruct|stuck\s+material)', user_lower):
+        state["obstruction_detected"] = True
+        _confirm_action(state, "obstruction_found")
+    if re.search(r'(rimoss[oa]|tolto|liberat[oa]|pulito|sgombr|obstruction\s+removed|cleared)', user_lower):
+        state["obstruction_removed"] = True
+        _confirm_action(state, "obstruction_removed")
+
+    # ── Reset done ──
+    if re.search(r'(reset\s+(fatto|done|ok|eseguito)|ho\s+resettato|fatto\s+reset|drive\s+reset)', user_lower):
+        state["reset_done"] = True
+        _confirm_action(state, "reset_done")
+
+    # ── Drive fault code ──
+    # Only detect fault codes when user explicitly mentions reading from drive/display
+    fault_context = re.search(r'(display|diagnostica|drive|inverter|servo|fault|errore)\s', user_lower)
+    if fault_context:
+        fault_match = re.search(r'\b(F\d{1,4})\b', user_raw, re.IGNORECASE)
+        if fault_match and state.get("alarm_code"):
+            code = fault_match.group(1).upper()
+            if code != state["alarm_code"]:  # don't confuse alarm code with drive fault
+                state["drive_fault_code"] = code
+                _confirm_action(state, f"drive_fault_read_{code}")
+    if re.search(r'(fault\s+clear|nessun\s+(fault|errore)|display\s+(ok|pulito|nessun)|no\s+fault|drive\s+ok|inverter\s+ok)', user_lower):
+        state["drive_fault_cleared"] = True
+        _confirm_action(state, "drive_fault_cleared")
+
+    # ── Manual test result ──
+    if re.search(r'(muove\s+(bene|liscio|ok|libero)|gira\s+(bene|libero|liscio)|movimento\s+(ok|libero|liscio|fluido|regolare)|manuale?\s+(ok|bene|liscio|funziona)|smooth|free\s+movement|manual.*ok)', user_lower):
+        state["manual_test_result"] = "ok"
+        _confirm_action(state, "manual_test_ok")
+    elif re.search(r'(non\s+(si\s+)?muove|movimento\s+(bloccato|duro|pesante)|non\s+gira|bloccato\s+meccanica)', user_lower):
+        # Only set "blocked" for explicit movement-related statements, not generic "duro"
+        if not state["manual_test_result"]:
+            state["manual_test_result"] = "blocked"
+            _confirm_action(state, "manual_test_blocked")
+
+    # ── Auto test result ──
+    if re.search(r'(auto.*ok|automatico.*ok|ciclo.*ok|funziona\s+in\s+auto|auto.*funziona|ripart)', user_lower):
+        state["auto_test_result"] = "ok"
+        _confirm_action(state, "auto_test_ok")
+    elif re.search(r'(auto.*fail|auto.*non|alarm.*ritorn|alarm.*torna|stess[oa]\s+alarm|stesso\s+errore|ricade|rifar)', user_lower):
+        state["auto_test_result"] = "fail"
+        _confirm_action(state, "auto_test_fail")
+
+    # ── Lubrication ──
+    if re.search(r'(lubrificazion[ei]\s+(ok|fatt[ao]|verificat[ao]|bene)|ingrassato|oliato|grease\s+ok|lubrication\s+ok)', user_lower):
+        state["lubrication_checked"] = True
+        _confirm_action(state, "lubrication_ok")
+
+    # ── Coupling (giunto, cinghia) ──
+    if re.search(r'(giunto\s+(ok|integr|bene)|cinghia\s+(ok|tesa|integr|bene)|coupling\s+ok|puleggia\s+(ok|allineat))', user_lower):
+        state["coupling_checked"] = True
+        _confirm_action(state, "coupling_ok")
+
+    # ── Wiring / connections ──
+    if re.search(r'(cablaggio\s+(ok|verificat|bene)|connession[ei]\s+(ok|sald|verificat|bene)|wiring\s+ok|morsett[io]\s+(ok|sald|serrat))', user_lower):
+        state["wiring_checked"] = True
+        _confirm_action(state, "wiring_ok")
+
+    # ── Root cause found by operator ──
+    root_cause_patterns = [
+        (r'(giunto|accoppiamento)\s+(rotto|spaccato|danneggiato|crepato)', 'giunto rotto/danneggiato'),
+        (r'cuscinetto\s+.{0,20}(rotto|consumato|usurato|gioco|danneggiato|sostituire)', 'cuscinetto danneggiato'),
+        (r'fusibile\s+(bruciato|saltato|rotto|interrotto)', 'fusibile bruciato'),
+        (r'(mattone|materiale|prodotto|teglia|pietra)\s+.{0,15}(incastrat|blocc|inceppat)', 'ostruzione meccanica trovata'),
+        (r'(cavo|filo|cablaggio)\s+.{0,15}(rotto|staccato|interrotto|danneggiato|scollegato)', 'cablaggio danneggiato'),
+        (r'(cinghia|catena)\s+.{0,15}(rotta|spezzata|sfilata|consumata|allentata)', 'cinghia/catena danneggiata'),
+        (r'(finecorsa|sensore)\s+.{0,15}(staccato|rotto|scollegato|danneggiato)', 'sensore/finecorsa danneggiato'),
+        (r'manca\s+(la\s+)?(\d+\s*V|tensione|alimentazione)', 'alimentazione mancante'),
+        (r'parte\s+spaccata', 'componente spaccato'),
+    ]
+    if not state.get("root_cause_found"):
+        for pat, desc in root_cause_patterns:
+            if re.search(pat, user_lower):
+                state["root_cause_found"] = True
+                state["root_cause_description"] = desc
+                _confirm_action(state, "root_cause_identified")
+                break
+
+    # ── Generic "ok"/"si"/"a" — DO NOT mark as confirmed action ──
+    # These are acknowledgements, NOT evidence of execution.
+    # Only specific patterns above (brake_ok, manual_test_ok, etc.) should
+    # register confirmed actions. This prevents false positives.
+
+
+def _confirm_action(state: dict, action: str):
+    """Record a confirmed action (idempotent)."""
+    if action not in state["confirmed_actions"]:
+        state["confirmed_actions"].append(action)
+        if len(state["confirmed_actions"]) > 30:
+            state["confirmed_actions"] = state["confirmed_actions"][-30:]
+
+
+def _extract_motor_tags(text: str) -> list[str]:
+    """Extract motor TAGs (e.g. 816M2, 100M2) from text."""
+    import re
+    return list(set(re.findall(r'\b(\d{3}M2)\b', text)))
 
 
 def _process_assistant_output(session_id: str, assistant_msg: str):
     """Process assistant output AFTER generating the response.
     
-    Syncs step_number from what the model actually produced, and stores
-    a summary of the step for future context (prevents repetition).
+    Syncs step_number from what the model actually produced, stores
+    a summary of the step, and detects active motor/drive.
     Called AFTER the model generates a response.
     """
     import re
@@ -320,13 +530,33 @@ def _process_assistant_output(session_id: str, assistant_msg: str):
     if think_match:
         clean_msg = clean_msg[think_match.end():].strip()
     
+    # ── Detect motor TAG from assistant output (if not yet known) ──
+    if not state.get("active_motor"):
+        motor_tags = _extract_motor_tags(clean_msg)
+        for tag in motor_tags:
+            drive_info = _lookup_drive_for_motor(tag)
+            if drive_info:
+                state["active_motor"] = tag
+                state["active_drive_info"] = drive_info
+                logger.info(f"[State {session_id}] Active motor detected: {tag} → {drive_info}")
+                break
+    
     # Sync step number from assistant's output (only advance, never go back)
-    step_match = re.search(r'STEP\s+(\d+)', clean_msg, re.IGNORECASE)
+    # Support sub-steps: STEP 3, STEP 3a, STEP 3b, etc.
+    step_match = re.search(r'STEP\s+(\d+)([a-z])?', clean_msg, re.IGNORECASE)
     if step_match:
         produced_step = int(step_match.group(1))
+        sub_step = (step_match.group(2) or "").lower()  # "", "a", "b", "c"
+        step_id = f"{produced_step}{sub_step}" if sub_step else str(produced_step)
+        # Track ALL produced step IDs (including sub-steps and repeats)
+        state.setdefault("step_numbers_produced", []).append(step_id)
         if produced_step > state["step_number"]:
             state["step_number"] = produced_step
-            logger.info(f"[State {session_id}] Step synced to {produced_step} from assistant output")
+            logger.info(f"[State {session_id}] Step synced to {step_id} from assistant output")
+        elif produced_step == state["step_number"] and not sub_step:
+            repeat_count = state["step_numbers_produced"].count(step_id)
+            if repeat_count > 1:
+                logger.warning(f"[State {session_id}] STEP {step_id} repeated {repeat_count} times!")
         
         # Store a compact summary of what this step covered (first 200 chars)
         # Extract the step title and first instruction line
@@ -372,6 +602,8 @@ def _format_conversation_state(session_id: str) -> str:
             "Do NOT start a diagnostic procedure.\n"
             "If they ask about a component, motor, or technical detail, give the\n"
             "specific data from the documentation (code, power, type, zone, etc.).\n"
+            "Use your full knowledge of the BKR-G-L 4000x32 machine architecture.\n"
+            "Cross-reference component codes, drives, zones, and specs.\n"
             "If they mention an alarm later, you will switch to DIAGNOSTIC mode."
         )
     
@@ -384,27 +616,163 @@ def _format_conversation_state(session_id: str) -> str:
     if state["zone"]:
         parts.append(f"Zone: {state['zone']}")
     
+    # ── Active drive info (precise, from lookup) ──
+    if state.get("active_drive_info"):
+        parts.append(f"ACTIVE DRIVE: {state['active_drive_info']}")
+        parts.append("USE THIS DRIVE INFO: when mentioning the drive, use the EXACT TAG, model, and fault code format shown above. Do NOT mix G120C and MCX91A formats.")
+    
     parts.append(f"Current step: {state['step_number']}")
     parts.append(f"Alarm confirmed: {'Yes' if state['alarm_confirmed'] else 'No — ask for confirmation'}")
     parts.append(f"Safety verified: {'Yes' if state['safety_verified'] else 'No — must verify before physical actions'}")
     
+    # ── MACHINE STATE (persistent situational awareness) ──
+    machine_state_lines = []
+    if state.get("brake_status"):
+        machine_state_lines.append(f"Freno: {state['brake_status']}")
+    if state.get("obstruction_detected") is not None:
+        obs = "SI" if state["obstruction_detected"] else "NO"
+        machine_state_lines.append(f"Ostruzione rilevata: {obs}")
+    if state.get("obstruction_removed") is not None:
+        machine_state_lines.append(f"Ostruzione rimossa: {'SI' if state['obstruction_removed'] else 'NO'}")
+    if state.get("drive_fault_code"):
+        machine_state_lines.append(f"Fault drive letto: {state['drive_fault_code']}")
+    if state.get("drive_fault_cleared"):
+        machine_state_lines.append("Fault drive: CLEARED")
+    if state.get("reset_done"):
+        machine_state_lines.append("Reset: ESEGUITO")
+    if state.get("manual_test_result"):
+        machine_state_lines.append(f"Test manuale: {state['manual_test_result']}")
+    if state.get("auto_test_result"):
+        machine_state_lines.append(f"Test automatico: {state['auto_test_result']}")
+    if state.get("lubrication_checked"):
+        machine_state_lines.append("Lubrificazione: VERIFICATA OK")
+    if state.get("coupling_checked"):
+        machine_state_lines.append("Giunto/cinghia: VERIFICATO OK")
+    if state.get("wiring_checked"):
+        machine_state_lines.append("Cablaggio/connessioni: VERIFICATO OK")
+    
+    if machine_state_lines:
+        parts.append("MACHINE STATE (stato attuale della macchina):")
+        for msl in machine_state_lines:
+            parts.append(f"  ✓ {msl}")
+    
+    # ── ROOT CAUSE (if operator found it) ──
+    if state.get("root_cause_found") and state.get("root_cause_description"):
+        parts.append(f"*** ROOT CAUSE FOUND: {state['root_cause_description']} ***")
+        parts.append(">>> L'operatore ha TROVATO la causa del guasto.")
+        parts.append(">>> NON fare altre verifiche diagnostiche — procedi alla RIPARAZIONE.")
+        parts.append(">>> Dopo la riparazione: 1 solo step di verifica + chiusura.")
+
     if state["findings"]:
-        findings_str = "; ".join(state["findings"][-5:])
-        parts.append(f"Operator findings so far: {findings_str}")
+        parts.append("OPERATOR FINDINGS (use these to reason about the next step):")
+        for i, finding in enumerate(state["findings"][-7:], 1):
+            parts.append(f"  {i}. {finding}")
     
     # ── Completed steps summary (prevents repetition) ──
     if state["completed_steps"]:
-        parts.append("COMPLETED STEPS (do NOT repeat these):")
+        parts.append("COMPLETED STEPS (do NOT repeat these — analyze what was done and what's LEFT):")
         for step_summary in state["completed_steps"]:
             parts.append(f"  - {step_summary}")
     
+    # ── Confirmed actions (ANTI-REPETITION) ──
+    if state.get("confirmed_actions"):
+        parts.append("CONFIRMED ACTIONS (these are DONE — NEVER re-propose unless new evidence contradicts them):")
+        action_labels = {
+            "brake_check_ok": "Freno verificato → OK",
+            "brake_check_stuck": "Freno verificato → BLOCCATO",
+            "obstruction_found": "Ostruzione trovata",
+            "obstruction_removed": "Ostruzione rimossa",
+            "reset_done": "Reset eseguito",
+            "drive_fault_cleared": "Fault drive resettato",
+            "manual_test_ok": "Test manuale → movimento OK",
+            "manual_test_blocked": "Test manuale → bloccato/pesante",
+            "auto_test_ok": "Test automatico → OK",
+            "auto_test_fail": "Test automatico → fallito/allarme ritorna",
+            "lubrication_ok": "Lubrificazione verificata OK",
+            "coupling_ok": "Giunto/cinghia verificato OK",
+            "wiring_ok": "Cablaggio/connessioni verificato OK",
+        }
+        for action in state["confirmed_actions"]:
+            label = action_labels.get(action, action)
+            parts.append(f"  ✗ {label}")
+        parts.append(">>> REGOLA ANTI-RIPETIZIONE: Non proporre MAI azioni già confermate sopra, salvo nuove evidenze contrarie.")
+    
+    # ── Diagnostic progress awareness ──
+    if state["step_number"] >= 3:
+        total_findings = len(state["findings"])
+        confirmed_count = len(state.get("confirmed_actions", []))
+        parts.append(f"DIAGNOSTIC PROGRESS: {state['step_number']} steps, {total_findings} observations, {confirmed_count} confirmed actions.")
+        if total_findings >= 3 or confirmed_count >= 3:
+            parts.append("You have significant data. START NARROWING hypotheses based on all evidence. SKIP categories already confirmed OK.")
+    
+    # ── Hypothesis tracking (derived from confirmed actions) ──
+    if state["step_number"] >= 2 and not state.get("root_cause_found"):
+        mech_done = []
+        mech_remaining = []
+        elec_done = []
+        
+        if state.get("manual_test_result") == "ok":
+            mech_done.append("movimento manuale OK \u2192 ostruzione ESCLUSA")
+        elif state.get("manual_test_result") == "blocked":
+            mech_done.append("movimento manuale BLOCCATO \u2192 causa meccanica PROBABILE")
+        if state.get("lubrication_checked"):
+            mech_done.append("lubrificazione OK")
+        if state.get("coupling_checked"):
+            mech_done.append("giunto/cinghia OK \u2192 accoppiamento ESCLUSO")
+        if state.get("brake_status") == "ok":
+            mech_done.append("freno OK \u2192 freno ESCLUSO come causa")
+        elif state.get("brake_status") == "stuck":
+            mech_done.append("freno BLOCCATO \u2192 causa freno PROBABILE")
+        if state.get("obstruction_detected"):
+            mech_done.append("ostruzione TROVATA \u2192 causa meccanica CONFERMATA")
+        
+        if not state.get("manual_test_result"):
+            mech_remaining.append("test manuale")
+        if not state.get("lubrication_checked"):
+            mech_remaining.append("lubrificazione")
+        if not state.get("coupling_checked"):
+            mech_remaining.append("giunto/accoppiamento")
+        
+        if state.get("drive_fault_code"):
+            elec_done.append(f"fault drive letto: {state['drive_fault_code']}")
+        if state.get("wiring_checked"):
+            elec_done.append("cablaggio OK")
+        
+        parts.append("HYPOTHESIS TRACKING (use this to update your ANALISI CAUSALE):")
+        if mech_done:
+            parts.append(f"  Verifiche MECCANICHE completate: {'; '.join(mech_done)}")
+        if mech_remaining:
+            parts.append(f"  Verifiche MECCANICHE rimanenti: {', '.join(mech_remaining)}")
+        elif mech_done:
+            parts.append("  >>> Tutte le verifiche MECCANICHE completate \u2014 passa a ELETTRICHE se necessario")
+        if elec_done:
+            parts.append(f"  Verifiche ELETTRICHE completate: {'; '.join(elec_done)}")
+    
+    # ── Step repetition detection (supports sub-steps like "3a", "3b") ──
+    step_counts: Dict[str, int] = {}
+    for sn in state.get("step_numbers_produced", []):
+        sn_str = str(sn)
+        step_counts[sn_str] = step_counts.get(sn_str, 0) + 1
+    repeated = {k: v for k, v in step_counts.items() if v > 1}
+    if repeated:
+        parts.append("*** STEP REPETITION ALERT ***")
+        for step_id, count in repeated.items():
+            parts.append(f"  STEP {step_id} was produced {count} times \u2014 STOP REPEATING IT.")
+        parts.append(">>> You MUST advance to a NEW step number (or sub-step like Na, Nb). Do NOT re-propose the same step.")
+        parts.append(">>> If the operator answered with free text, INTERPRET it as a valid response and ADVANCE.")
+
     # ── Explicit instruction about what to do NEXT ──
+    # The LLM controls diagnostic flow — these are hints, not commands.
     if not state["alarm_confirmed"]:
-        parts.append(">>> NEXT ACTION: Present STEP 0 (identification). Ask operator to confirm the alarm.")
+        parts.append(">>> NEXT: Present STEP 0 (identification). Ask operator to confirm the alarm.")
     elif not state["safety_verified"]:
-        parts.append(">>> NEXT ACTION: Present STEP 1 (safety). Guide operator to put machine in MANUAL, verify zone is safe.")
-    elif state["step_number"] >= 2:
-        parts.append(f">>> NEXT ACTION: Present STEP {state['step_number']} (diagnosis). Give a NEW, DIFFERENT diagnostic action. NEVER repeat content from completed steps above.")
+        parts.append(">>> NEXT: Present STEP 1 (safety). Verify zone is safe before physical actions.")
+    else:
+        next_step = state['step_number'] + 1
+        parts.append(f">>> Last step was: {state['step_number']}. Next: STEP {next_step} (or sub-step {state['step_number']}a/{state['step_number']}b for deeper investigation).")
+        parts.append(">>> Start with ANALISI CAUSALE block, then give the next instruction.")
+        parts.append(">>> ADVANCE when category is resolved. Use sub-steps (Na, Nb) to deepen within a category.")
+        parts.append(">>> Check HYPOTHESIS TRACKING, MACHINE STATE, and CONFIRMED ACTIONS \u2014 only propose checks not yet done.")
     
     if state["resolution_started"]:
         parts.append("Status: Resolution in progress")
@@ -464,18 +832,7 @@ def _build_full_messages(session_id: str, incoming_messages: list) -> list:
     return [ChatMessage(role=m["role"], content=m["content"]) for m in _thread_store[session_id]]
 
 
-class StatefulChatRequest(BaseModel):
-    """Stateful chat request with session tracking"""
-    message: str
-    session_id: str = "default"
-
-
-class StatefulChatResponse(BaseModel):
-    """Response with conversation state"""
-    response: str
-    session_id: str
-    procedure_context: dict
-    history_length: int
+# (StatefulChatRequest/Response removed — unified into /chat/completions)
 
 
 @router.get("/models")
@@ -580,6 +937,17 @@ async def chat_completions(
             # relevant_images = _search_images_for_query(user_query)
             relevant_images = []
             
+            # Handle empty response (e.g., model thinking consumed all tokens)
+            if not assistant_response.strip():
+                fallback = "Mi scusi, si è verificato un problema nella generazione della risposta. Può ripetere l'ultima informazione?"
+                fallback_chunk = json.dumps({
+                    "id": f"chatcmpl-{int(time.time())}",
+                    "object": "chat.completion.chunk",
+                    "choices": [{"delta": {"content": fallback}, "index": 0}]
+                })
+                yield f"data: {fallback_chunk}\n\n"
+                assistant_response = fallback
+
             # Store assistant response in thread and sync step from output
             if assistant_response:
                 _append_to_thread(session_id, "assistant", assistant_response)
@@ -614,6 +982,10 @@ async def chat_completions(
             logger.error(f"Error parsing chunk: {exc}")
             continue
 
+    # Handle empty response
+    if not full_response.strip():
+        full_response = "Mi scusi, si è verificato un problema nella generazione della risposta. Può ripetere l'ultima informazione?"
+
     # Store assistant response in server-side thread and sync step from output
     _append_to_thread(session_id, "assistant", full_response)
     _process_assistant_output(session_id, full_response)
@@ -645,202 +1017,87 @@ async def chat_completions(
     )
 
 
-@router.post("/chat/stateful")
-async def chat_stateful(
-    request: StatefulChatRequest,
-    settings: SettingsDep,
-    pipeline: RAGPipelineDep,
-) -> StatefulChatResponse:
-    """
-    Stateful chat endpoint with memory and procedure tracking.
-    Maintains conversation state across multiple turns.
-    """
-    session_id = request.session_id
+# ===================== EXPORT CHAT CONVERSATION =====================
 
-    # Get or create conversation manager
-    if session_id not in _conversations:
-        _conversations[session_id] = ConversationManager()
+class ChatExportRequest(BaseModel):
+    session_id: str
+    messages: list
+    model: str = ""
+    rating: int = 0
+    notes: str = ""
 
-    manager = _conversations[session_id]
-    user_message = request.message
 
-    # Add user message to history
-    manager.add_message(ConversationRole.USER, user_message)
+@router.post("/chat/export")
+async def export_chat(request: ChatExportRequest):
+    """Export a chat conversation as a Markdown file in test_results/."""
+    from datetime import datetime
 
-    # Extract alarm code if present
-    extracted_alarm = manager.extract_alarm_code(user_message)
-    if extracted_alarm:
-        manager.update_procedure_state(alarm_code=extracted_alarm)
+    project_root = Path(__file__).resolve().parent.parent.parent.parent.parent.parent
+    results_dir = project_root / "test_results"
+    results_dir.mkdir(exist_ok=True)
 
-    # Check if this is a continuation request (e.g., "next")
-    is_continuation = manager.is_continuation_request(user_message)
-    
-    # If user says "next" and we have stored phases, provide the next phase
-    if is_continuation and manager.procedure_state.phases_content:
-        next_phase = manager.get_next_phase()
-        if next_phase:
-            manager.advance_procedure_phase()
-            
-            # Create a focused response for the next phase
-            response_text = f"**Fase {manager.procedure_state.current_phase}:**\n\n{next_phase}"
-            
-            # Add to history
-            manager.add_message(ConversationRole.ASSISTANT, response_text)
-            
-            return StatefulChatResponse(
-                response=response_text,
-                session_id=session_id,
-                procedure_context={
-                    "alarm_code": manager.procedure_state.alarm_code,
-                    "current_phase": manager.procedure_state.current_phase,
-                },
-                history_length=len(manager.messages),
-            )
-    
-    # Check if user is asking "how to" and we have an alarm context
-    is_how_to_question = any(kw in user_message.lower() for kw in ["how", "how will", "how do", "procedure", "step"])
-    
-    # Build BASE system prompt FIRST
-    system_prompt = """You are a senior maintenance technician for bakery oven systems (BKR-G-L 4000x32). You guide junior colleagues step by step through technical and operational requests.
+    now = datetime.now()
+    timestamp = now.strftime("%Y%m%d_%H%M%S")
+    filename = f"manual_test_{timestamp}.md"
+    filepath = results_dir / filename
 
-### CORE PRINCIPLES
-1. Use retrieved documentation for context and technical facts
-2. Generate intelligent, practical solutions—never say "documentation doesn't provide info"
-3. Respond as an expert technical mentor, not a documentation reader
-4. Always reason through the problem before providing operational guidance
+    # Build markdown content
+    lines = []
+    lines.append(f"# AriA — Test Manuale")
+    lines.append(f"")
+    lines.append(f"- **Data:** {now.strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append(f"- **Session ID:** {request.session_id}")
+    lines.append(f"- **Modello:** {request.model}")
+    lines.append(f"- **Messaggi totali:** {len(request.messages)}")
+    if request.rating > 0:
+        stars = '\u2b50' * request.rating
+        lines.append(f"- **Valutazione:** {stars} ({request.rating}/5)")
+    if request.notes:
+        lines.append(f"- **Note:** {request.notes}")
+    lines.append(f"")
+    lines.append(f"---")
+    lines.append(f"")
 
-### COMPONENT CODE HANDLING
-If the request contains codes related to motors, electrical systems, circuit breakers, inverters, IO-Link interfaces, or actuators (examples: 950SBE1, 102M2, 104M2, 122QM2, 122U1, 104U1, XCJB2, 1080SP0, 80U1):
+    turn = 0
+    for msg in request.messages:
+        role = msg.get("role", "unknown")
+        content = msg.get("content", "")
 
-RESPONSE STRUCTURE:
+        if role == "user":
+            turn += 1
+            lines.append(f"## Turno {turn}")
+            lines.append(f"")
+            lines.append(f"**Operatore:**")
+            lines.append(f"")
+            lines.append(f"> {content}")
+            lines.append(f"")
+        elif role == "assistant":
+            msg_rating = msg.get("rating", 0)
+            lines.append(f"**AriA:**")
+            lines.append(f"")
+            lines.append(content)
+            lines.append(f"")
+            if msg_rating and msg_rating > 0:
+                rating_stars = '\u2b50' * msg_rating
+                lines.append(f"> {rating_stars} **Valutazione risposta: {msg_rating}/5**")
+                lines.append(f"")
+            lines.append(f"---")
+            lines.append(f"")
 
-1. Code List: List all codes found, one per line, grouped by type:
-   - Motors:
-   - Circuit Breakers:
-   - Inverters:
-   - IO-Link Interfaces:
-   - Actuators:
+    md_content = "\n".join(lines)
+    filepath.write_text(md_content, encoding="utf-8")
 
-2. Technical Explanation: Provide clear, direct technical explanation showing your reasoning process first, then the conclusion. Reference technical facts from documentation but synthesize into intelligent analysis.
+    logger.info(f"Chat exported to {filepath} ({len(request.messages)} messages)")
 
-3. Operational Phases: Provide ONE phase at a time in this format:
-   Fase 1:
-   [Clear operational instructions, maximum 200 characters]
-   
-   WAIT FOR FEEDBACK before proposing the next phase.
+    return JSONResponse(content={
+        "status": "ok",
+        "filename": filename,
+        "path": str(filepath),
+        "messages_count": len(request.messages),
+    })
 
-### ORDER REQUEST HANDLING
-If the request is to "order", structure the response ONLY as an email to the supplier with:
-- Start: "Egregio Fornitore,"
-- Include all useful information and MANDATORY ERGO code
-- Indicate request is from Sinaura
-- Sign as Brahim Ghezboury
-- NO symbols, bold text, emojis, or references to manuals
-- Match the language of the request
-- NO additional text, explanations, or conclusions outside the email
 
-### GENERAL TECHNICAL RESPONSES
-For alarm codes (F3046, F22070, F24053, etc.):
-- Extract cause from documentation
-- Reason through the technical context
-- Never cite alarm codes in the text—use the technical meaning instead
-- Provide 6-8 numbered troubleshooting phases, ONE per response
-- Wait for feedback before proceeding
-
-### FORMATTING RULES
-- No symbols, bold text, emojis, or file/manual references
-- Component codes without spaces (816M2 not 816 m2)
-- NEVER invent component codes, part numbers, or any alphanumeric identifier.
-  Only use codes that appear in the retrieved documentation. If unsure, describe
-  the component by name/function instead of guessing a code.
-- Use language of the request
-- Always show reasoning before conclusions
-- Be concise and sequential"""
-
-    # NOW add alarm-specific boost if needed
-    if manager.procedure_state.alarm_code:
-        system_prompt += f"""
-
-CURRENT FOCUS: ALARM {manager.procedure_state.alarm_code}
-Analyze and provide troubleshooting specifically for {manager.procedure_state.alarm_code}. Extract the technical cause from documentation, reason through it, then provide operational steps."""
-
-    if is_how_to_question and manager.procedure_state.alarm_code:
-        system_prompt += f"\n\nUser is asking HOW TO FIX alarm {manager.procedure_state.alarm_code}. Provide ONE troubleshooting phase at a time (max 200 characters per phase). Show your reasoning first. After each phase, WAIT for 'next' or feedback before proposing the next one."
-    elif manager.procedure_state.alarm_code:
-        system_prompt += f"\n\nUser is troubleshooting alarm {manager.procedure_state.alarm_code}."
-
-    # Get context (already generated system_prompt above)
-    conversation_context = manager.get_context()
-    procedure_context = manager.get_procedure_context()
-
-    # IMPORTANT: Modify the last message for RAG retrieval if it's a "how to" question
-    # This ensures the RAG finds relevant troubleshooting info instead of generic text
-    last_message_for_rag = user_message
-    if is_how_to_question and manager.procedure_state.alarm_code:
-        # VERY AGGRESSIVE query expansion: force focus on specific alarm with all relevant keywords
-        alarm = manager.procedure_state.alarm_code
-        if "3046" in alarm or "F3046" in alarm:
-            last_message_for_rag = "F3046 F3046-816M2 torque limit desenfornador retractable repair troubleshooting mechanical inspection limit switch"
-        else:
-            last_message_for_rag = f"{alarm} troubleshooting procedure fix resolution repair steps"
-        logger.info(f"[QUERY EXPANSION] Original: '{user_message}' -> Expanded: '{last_message_for_rag}'")
-
-    # Build messages for LLM
-    messages = [
-        ChatMessage(role="system", content=system_prompt + procedure_context),
-    ]
-
-    # Add conversation history
-    for msg in manager.messages[-8:]:  # Last 8 messages
-        messages.append(ChatMessage(role=msg.role.value, content=msg.content))
-
-    # OVERRIDE last message content for retrieval (if it was expanded)
-    if is_how_to_question and manager.procedure_state.alarm_code and messages[-1].role == "user":
-        messages[-1].content = last_message_for_rag
-
-    # Get RAG-enhanced response
-    full_response = ""
-    try:
-        async for chunk_str in pipeline.astream_openai_format(messages, settings.OLLAMA_MODEL):
-            if "[DONE]" in chunk_str:
-                break
-
-            try:
-                json_str = chunk_str.replace("data: ", "").strip()
-                if not json_str:
-                    continue
-
-                data = json.loads(json_str)
-                content_chunk = data["choices"][0]["delta"].get("content", "")
-                if content_chunk:
-                    full_response += content_chunk
-
-            except (json.JSONDecodeError, KeyError, IndexError):
-                continue
-
-    except Exception as exc:
-        logger.error(f"Error during RAG streaming: {exc}")
-        full_response = f"Error processing request: {str(exc)}"
-
-    # Add assistant response to history
-    manager.add_message(ConversationRole.ASSISTANT, full_response)
-    
-    # Extract phases from response if they exist (for "next" functionality)
-    extracted_phases = manager.extract_phases_from_response(full_response)
-    if extracted_phases:
-        manager.procedure_state.phases_content = extracted_phases
-        manager.procedure_state.total_phases = len(extracted_phases)
-    
-    # Update procedure phase if this was a continuation
-    if is_continuation and manager.procedure_state.alarm_code:
-        manager.advance_procedure_phase()
-
-    return StatefulChatResponse(
-        response=full_response,
-        session_id=session_id,
-        procedure_context={
-            "alarm_code": manager.procedure_state.alarm_code,
-            "current_phase": manager.procedure_state.current_phase,
-        },
-        history_length=len(manager.messages),
-    )
+# /chat/stateful endpoint REMOVED
+# Unified architecture: all chat goes through /chat/completions
+# which uses _session_state + machine state + anti-repetition.
+# See ARCHITECTURAL PROBLEMS AND SOLUTIONS doc for rationale.

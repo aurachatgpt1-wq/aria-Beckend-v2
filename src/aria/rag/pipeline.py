@@ -221,9 +221,13 @@ class RAGPipeline:
                 }
             }
         
-        # Qwen3: enable thinking mode, limit output length
-        if "qwen3" in model_name.lower():
-            llm_kwargs["extra_body"] = {"options": {"num_predict": 4096}}
+        # Enable thinking mode for supported models — maximize reasoning depth
+        model_lower = model_name.lower()
+        if any(k in model_lower for k in ("qwen3", "gpt-oss")):
+            llm_kwargs["extra_body"] = {"options": {
+                "num_predict": 16384,   # Max output tokens (thinking + response)
+                "num_ctx": 32768,       # Large context window for deep reasoning
+            }}
             llm_kwargs["reasoning"] = True
         
         self.llm = ChatOllama(**llm_kwargs)
@@ -574,6 +578,202 @@ class RAGPipeline:
         logger.info(f"Total retrieval: {len(results)} documents for query '{query[:60]}'")
         return results
 
+    def _build_retrieval_query(self, user_message: str, conversation_state: str, messages: list) -> str:
+        """Build a context-aware retrieval query to prevent cross-zone drift.
+        
+        When in a diagnostic session, short user replies like "a", "c", or
+        "non ha il serbatoio dell'olio" would cause the retriever to fetch
+        unrelated documents (e.g. forno lubrication instead of desenfornador).
+        
+        This method extracts the active alarm code and zone from the
+        conversation state and enriches the retrieval query so results
+        stay focused on the correct component.
+        
+        Args:
+            user_message: The raw last user message.
+            conversation_state: The formatted session state string.
+            messages: Full message list for context extraction.
+            
+        Returns:
+            Enriched query string for retrieval.
+        """
+        # If user message already contains an alarm code, use as-is
+        if _extract_alarm_code(user_message):
+            return user_message
+        
+        # Extract active alarm and zone from conversation state
+        active_alarm = None
+        active_zone = None
+        
+        alarm_match = re.search(r'ACTIVE ALARM:\s*(F\d+)', conversation_state)
+        if alarm_match:
+            active_alarm = alarm_match.group(1)
+        
+        zone_match = re.search(r'Zone:\s*(.+)', conversation_state)
+        if zone_match:
+            active_zone = zone_match.group(1).strip()
+        
+        # If not in a diagnostic session, return as-is
+        if not active_alarm:
+            return user_message
+        
+        # Short replies (a, b, c, d, si, ok) → use alarm context as the query
+        SHORT_REPLIES = {
+            'a', 'b', 'c', 'd', 'ok', 'si', 'no', 'yes', 'done', 'fatto',
+            'avanti', 'continua', 'prosegui', 'next',
+        }
+        is_short = user_message.strip().lower() in SHORT_REPLIES
+        
+        # Build the last assistant instruction for context
+        last_assistant_topic = ""
+        for msg in reversed(messages[:-1]):
+            if msg.role == "assistant":
+                # Extract the key topic from last assistant message
+                content = msg.content
+                # Strip thinking blocks
+                content = re.sub(r'<think>.*?</think>\s*', '', content, flags=re.DOTALL)
+                # Take first 200 chars for topic context
+                last_assistant_topic = content[:200].strip()
+                break
+        
+        if is_short:
+            # For short replies, build query from alarm + zone + last assistant topic
+            query_parts = [active_alarm]
+            if active_zone:
+                query_parts.append(active_zone)
+            if last_assistant_topic:
+                # Extract key nouns from assistant's last message
+                key_terms = self._extract_key_terms(last_assistant_topic)
+                if key_terms:
+                    query_parts.append(key_terms)
+            enriched = " ".join(query_parts)
+            logger.info(f"[CONTEXT-AWARE] Short reply '{user_message}' → enriched: '{enriched[:100]}'")
+            return enriched
+        
+        # Longer replies: prepend alarm code + zone to keep retrieval focused
+        zone_prefix = f"{active_alarm} {active_zone}" if active_zone else active_alarm
+        enriched = f"{zone_prefix} {user_message}"
+        logger.info(f"[CONTEXT-AWARE] Enriched query: '{enriched[:100]}'")
+        return enriched
+
+    @staticmethod
+    def _extract_key_terms(text: str) -> str:
+        """Extract key technical terms from assistant text for retrieval focus.
+        
+        Keeps component names, technical terms, and actions while dropping
+        common words and formatting.
+        """
+        # Remove step headers and formatting
+        text = re.sub(r'STEP\s+\d+\s*[—–-]\s*\w+', '', text)
+        text = re.sub(r'\*\*|__', '', text)
+        
+        # Key technical terms to keep
+        TECH_PATTERNS = [
+            r'\b\d{2,4}[A-Z]{1,3}\d{0,2}\b',  # Component codes like 816M2
+            r'\b(?:motore|motor|pompa|pump|cuscinetto|bearing|lubrificazione|lubrication)\b',
+            r'\b(?:inverter|sensore|sensor|catena|chain|cinghia|belt)\b',
+            r'\b(?:coppia|torque|ostruzione|temperatura|pressione)\b',
+            r'\b(?:meccanico|meccanica|elettrico|elettrica|idraulico)\b',
+            r'\b(?:desenfornador|enfornador|forno|unloader|loader|oven)\b',
+            r'\b(?:HMI|PLC|PROFINET|Access\s+Request)\b',
+        ]
+        
+        terms = []
+        for pattern in TECH_PATTERNS:
+            matches = re.findall(pattern, text, re.IGNORECASE)
+            terms.extend(matches)
+        
+        # Deduplicate preserving order
+        seen = set()
+        unique = []
+        for t in terms:
+            t_lower = t.lower()
+            if t_lower not in seen:
+                seen.add(t_lower)
+                unique.append(t)
+        
+        return " ".join(unique[:8])  # Max 8 key terms
+
+    async def _cross_reference_components(self, results: list) -> list:
+        """Auto-lookup component/motor specs from retrieved alarm or diagnostic results.
+        
+        Scans retrieved chunks for component codes (e.g. 816M2, 132M1, 100M2)
+        and searches the knowledge base for their detailed specs (motor type,
+        power, inverter size, coupling, etc.).
+        
+        This creates automatic cross-referencing:
+          alarm F3046 → mentions 816M2 → retrieves motor specs for 816M2
+        
+        Args:
+            results: Initial retrieval results to scan for component codes.
+            
+        Returns:
+            List of additional SearchResult objects with component specs.
+        """
+        if not results:
+            return []
+        
+        # Extract all component/motor codes from retrieved documents
+        component_codes = set()
+        for r in results:
+            # Pattern: 1-4 digits + 1-2 uppercase letters + optional 1-2 digits
+            # Matches: 816M2, 132M1, 100M2, 80U1, 814M2, etc.
+            codes = re.findall(r'\b(\d{2,4}[A-Z]{1,2}\d{1,2})\b', r.content)
+            component_codes.update(codes)
+            
+            # Also check metadata
+            if r.metadata.get('component_codes'):
+                meta_codes = r.metadata['component_codes']
+                if isinstance(meta_codes, str):
+                    component_codes.update(meta_codes.split(','))
+                elif isinstance(meta_codes, list):
+                    component_codes.update(meta_codes)
+        
+        if not component_codes:
+            return []
+        
+        logger.info(f"[CROSS-REF] Found component codes in results: {component_codes}")
+        
+        # Search for each component code in the knowledge base
+        cross_ref_results = []
+        seen_ids = {r.id for r in results}  # Don't duplicate existing results
+        
+        for code in component_codes:
+            try:
+                # Keyword search finds chunks containing this exact component code
+                code_results = self.vector_store.search_by_keyword(code, k=3)
+                for cr in code_results:
+                    if cr.id not in seen_ids:
+                        # Prioritize component/motor list entries
+                        section_type = cr.metadata.get('section_type', '')
+                        is_spec_doc = (
+                            'component' in section_type or
+                            'motori' in cr.metadata.get('filename', '').lower() or
+                            'lista' in cr.metadata.get('filename', '').lower() or
+                            # Check if this chunk actually contains the spec data
+                            any(kw in cr.content.lower() for kw in [
+                                'potenza nominale', 'tipo motore', 'taglia inverter',
+                                'nominal power', 'motor type', 'inverter size',
+                                'coppia uscita', 'rpm', 'codice alitech',
+                            ])
+                        )
+                        if is_spec_doc:
+                            # Mark as cross-reference for context formatting
+                            cr.metadata['_cross_ref'] = True
+                            cr.metadata['_cross_ref_code'] = code
+                            cross_ref_results.append(cr)
+                            seen_ids.add(cr.id)
+            except Exception as e:
+                logger.warning(f"[CROSS-REF] Lookup failed for {code}: {e}")
+        
+        if cross_ref_results:
+            logger.info(
+                f"[CROSS-REF] Found {len(cross_ref_results)} component spec chunks "
+                f"for codes: {component_codes}"
+            )
+        
+        return cross_ref_results
+
     async def astream_openai_format(self, messages: list, model_name: str, *, session_id: str = "default", conversation_state: str = ""):
         """Stream response in OpenAI-compatible format.
 
@@ -600,8 +800,27 @@ class RAGPipeline:
         # This ensures language persists even when user replies with short answers like "a", "ok"
         detected_language = self._detect_conversation_language(messages)
 
-        # 2. Retrieval (MMR via vector store) - lean context
-        results = await self.aretrieve(last_message)
+        # 2. Retrieval (MMR via vector store) - context-aware query
+        #    When in a diagnostic session, enrich the retrieval query with
+        #    alarm code + zone so we stay focused on the right component,
+        #    avoiding cross-zone drift (e.g. desenfornador lubrication ≠ forno lubrication)
+        retrieval_query = self._build_retrieval_query(last_message, conversation_state, messages)
+        logger.info(f"Retrieval query: '{retrieval_query[:120]}'")
+        results = await self.aretrieve(retrieval_query)
+
+        # 2b. CROSS-REFERENCE: Auto-lookup component specs from retrieved results
+        #     When retrieval finds alarm info mentioning a component (e.g. 816M2),
+        #     automatically search for that component's specs in the motor/component list.
+        #     This connects: alarm → component → specs (power, inverter, type, etc.)
+        cross_ref_results = await self._cross_reference_components(results)
+        if cross_ref_results:
+            # Add cross-referenced component data to results (without duplicates)
+            seen_ids = {r.id for r in results}
+            for cr in cross_ref_results:
+                if cr.id not in seen_ids:
+                    results.append(cr)
+                    seen_ids.add(cr.id)
+            logger.info(f"Cross-reference added {len(cross_ref_results)} component spec chunks")
 
         # 3. Format Context with confidence scores and source attribution
         if results:
@@ -621,11 +840,20 @@ class RAGPipeline:
                 )
             
             for r in results:
-                context_parts.append(
-                    f"[Source: {r.metadata.get('filename', 'Unknown')} | "
-                    f"Type: {r.metadata.get('section_type', 'general')} | "
-                    f"Relevance: {r.score:.1%}]\n{r.content}"
-                )
+                # Mark cross-referenced component specs distinctly
+                if r.metadata.get('_cross_ref'):
+                    ref_code = r.metadata.get('_cross_ref_code', '?')
+                    context_parts.append(
+                        f"[COMPONENT SPECS — {ref_code} | "
+                        f"Source: {r.metadata.get('filename', 'Unknown')} | "
+                        f"Type: component_data]\n{r.content}"
+                    )
+                else:
+                    context_parts.append(
+                        f"[Source: {r.metadata.get('filename', 'Unknown')} | "
+                        f"Type: {r.metadata.get('section_type', 'general')} | "
+                        f"Relevance: {r.score:.1%}]\n{r.content}"
+                    )
             context_str = "\n\n---\n\n".join(context_parts)
         else:
             context_str = "[No relevant documentation found for this query. You MUST respond: 'I don't have this information in the available documentation.']"
